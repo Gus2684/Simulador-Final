@@ -751,6 +751,27 @@ namespace LeBaoSimulator
             UpdateLcdDisplay();
         }
 
+        public void ForceManualModeForIncident()
+        {
+            IsAutoMode = false;
+            activeAlarmMessage = "MODO MANUAL (ERR)";
+            UpdateLcdDisplay();
+        }
+
+        public void TriggerEmergencyStopForIncident()
+        {
+            if (!IsEmergencyStopPressed)
+            {
+                ToggleEmergencyStop();
+            }
+        }
+
+        public void SetAutoModeSilently(bool autoMode)
+        {
+            IsAutoMode = autoMode;
+            UpdateLcdDisplay();
+        }
+
         public bool IsLowPressureInRange()
         {
             return LowPressureMpa >= 0.8f && LowPressureMpa <= 1.0f;

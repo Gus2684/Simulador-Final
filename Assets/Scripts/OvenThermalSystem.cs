@@ -739,6 +739,117 @@ namespace LeBaoSimulator
             UpdateAllDisplays();
         }
 
+        public void InjectPidUnderheatFault()
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 78f;
+                    PidZones[i].ProcessValue = 80f;
+                }
+            }
+
+            HeatersEnabled = true;
+            UpdatePilotLights();
+            UpdateAllDisplays();
+            OnOvenAlert?.Invoke("FALLA TERMICA: Temperatura baja en PID (<85 C) - Riesgo de blanqueamiento (Pearlescence).");
+        }
+
+        public void ForceSetConveyor(bool enabled)
+        {
+            ConveyorEnabled = enabled;
+            UpdatePilotLights();
+            UpdateAllDisplays();
+        }
+
+        public float GetPidSpread()
+        {
+            float neck = GetRowAveragePv(0, 4);
+            float baseRow = GetRowAveragePv(8, 12);
+            float neckSv = GetRowAverageSv(0, 4);
+            float baseSv = GetRowAverageSv(8, 12);
+            return Mathf.Max(Mathf.Abs(neck - baseRow), Mathf.Abs(neckSv - baseSv));
+        }
+
+        public float GetRowAverageSv(int startInclusive, int endExclusive)
+        {
+            float sum = 0f;
+            int count = 0;
+            for (int i = startInclusive; i < endExclusive && i < 12; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    sum += PidZones[i].SetValue;
+                    count++;
+                }
+            }
+
+            return count > 0 ? sum / count : 108f;
+        }
+
+        public bool HasOverheatFault()
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                if (PidZones[i] != null && (PidZones[i].SetValue > 122f || PidZones[i].ProcessValue > 125f))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool HasUnderheatFault()
+        {
+            if (!HeatersEnabled)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < 12; i++)
+            {
+                if (PidZones[i] != null && PidZones[i].SetValue < 95f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool HasPidSpreadFault()
+        {
+            return GetPidSpread() > 14f;
+        }
+
+        public bool ArePidSetpointsOptimal()
+        {
+            return !HasOverheatFault() && !HasUnderheatFault() && !HasPidSpreadFault();
+        }
+
+        public Transform GetJammedSpindleTransform()
+        {
+            if (HasActiveJam && Spindles != null && JammedSpindleIndex >= 0 && JammedSpindleIndex < Spindles.Length)
+            {
+                SpindleRuntime sp = Spindles[JammedSpindleIndex];
+                if (sp != null)
+                {
+                    return sp.PreformObject != null ? sp.PreformObject.transform : sp.SpindleTransform;
+                }
+            }
+
+            return null;
+        }
+
+        public void PrepareReadyForNormalShift()
+        {
+            HeatersEnabled = true;
+            ConveyorEnabled = true;
+            RestoreOptimalThermalConditions();
+        }
+
         public void RestoreOptimalThermalConditions()
         {
             HasActiveJam = false;

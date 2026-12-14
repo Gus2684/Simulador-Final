@@ -28,13 +28,21 @@ namespace LeBaoSimulator
 
         public float MoveSpeed = 2.85f;
         public float MouseSensitivity = 0.14f;
-        public float InteractionRange = 3.8f;
+        public float InteractionRange = 4.0f;
         public float HandExtendSpeed = 16f;
         public float HandRetractSpeed = 13f;
+        public float StandingHeight = 1.76f;
+        public float CrouchHeight = 1.06f;
+        public float StandingEyeHeight = 1.56f;
+        public float CrouchEyeHeight = 0.90f;
+        public float CrouchSpeedMultiplier = 0.65f;
+        public float CrouchTransitionSpeed = 11f;
+        public float AimAssistRadius = 0.068f;
 
         public bool ThermalGlovesEquipped { get; private set; }
         public bool IsCursorUnlocked { get; private set; }
         public bool IsModalPaused { get; private set; }
+        public bool IsCrouching { get; private set; }
 
         public HeldItemKind CurrentHeldKind { get; private set; } = HeldItemKind.None;
         public HandSide ItemHeldByHand { get; private set; } = HandSide.Right;
@@ -61,6 +69,7 @@ namespace LeBaoSimulator
         private float verticalVelocity;
         private float bobTimer;
         private float cameraShakeTimer;
+        private float currentEyeHeight = 1.56f;
         private Vector3 handsDefaultLocalPos;
         private Vector3 cameraDefaultLocalPos;
         private Vector3 leftRestLocalPos;
@@ -70,6 +79,8 @@ namespace LeBaoSimulator
 
         private bool leftExtending;
         private bool rightExtending;
+        private bool leftMouseFreeHold;
+        private bool rightMouseFreeHold;
         private float leftPulseTimer;
         private float rightPulseTimer;
         private Vector3 leftWorldReachTarget;
@@ -89,6 +100,8 @@ namespace LeBaoSimulator
 
         private void Start()
         {
+            EnsureHandsRigWired();
+
             if (HandsPivot != null)
             {
                 handsDefaultLocalPos = HandsPivot.localPosition;
@@ -97,7 +110,16 @@ namespace LeBaoSimulator
             if (PlayerCamera != null)
             {
                 cameraDefaultLocalPos = PlayerCamera.transform.localPosition;
+                StandingEyeHeight = cameraDefaultLocalPos.y > 0.5f ? cameraDefaultLocalPos.y : 1.56f;
+                CrouchEyeHeight = Mathf.Min(CrouchEyeHeight, StandingEyeHeight * 0.58f);
+                currentEyeHeight = StandingEyeHeight;
                 cameraPitch = NormalizeAngle(PlayerCamera.transform.localEulerAngles.x);
+            }
+
+            if (Controller != null && Controller.height > 0.5f)
+            {
+                StandingHeight = Controller.height;
+                CrouchHeight = Mathf.Min(CrouchHeight, StandingHeight * 0.62f);
             }
 
             if (LeftHandTransform != null)
@@ -116,6 +138,213 @@ namespace LeBaoSimulator
             ApplyGloveVisuals();
         }
 
+        public static bool IsMachineControlInteractable(InteractableType type)
+        {
+            switch (type)
+            {
+                case InteractableType.OvenKnob:
+                case InteractableType.EmergencyStopButton:
+                case InteractableType.Bf541Key:
+                case InteractableType.PidPanel:
+                case InteractableType.PidButton:
+                case InteractableType.PressureGauge:
+                case InteractableType.PressureRegulator:
+                case InteractableType.PpeGloveStation:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void EnsureHandsRigWired()
+        {
+            if (PlayerCamera == null)
+            {
+                PlayerCamera = GetComponentInChildren<Camera>() ?? Camera.main;
+            }
+
+            if (HandsPivot == null && PlayerCamera != null)
+            {
+                Transform existingPivot = PlayerCamera.transform.Find("HandsPivot");
+                if (existingPivot != null)
+                {
+                    HandsPivot = existingPivot;
+                }
+                else
+                {
+                    GameObject pivotObj = new GameObject("HandsPivot");
+                    pivotObj.transform.SetParent(PlayerCamera.transform, false);
+                    pivotObj.transform.localPosition = new Vector3(0f, -0.26f, 0.40f);
+                    HandsPivot = pivotObj.transform;
+                }
+            }
+
+            if (HandsPivot == null)
+            {
+                return;
+            }
+
+            if (LeftHandTransform != null && RightHandTransform != null && LeftHoldAnchor != null && RightHoldAnchor != null)
+            {
+                return;
+            }
+
+            Transform existingLeft = HandsPivot.Find("ManoRig_Izq");
+            Transform existingRight = HandsPivot.Find("ManoRig_Der");
+            if (existingLeft != null && existingRight != null)
+            {
+                LeftHandTransform = existingLeft;
+                RightHandTransform = existingRight;
+                LeftShoulderAnchor = LeftShoulderAnchor ?? HandsPivot.Find("Hombro_Izq");
+                RightShoulderAnchor = RightShoulderAnchor ?? HandsPivot.Find("Hombro_Der");
+                LeftArmCable = LeftArmCable ?? HandsPivot.Find("BrazoExtensible_Izq");
+                RightArmCable = RightArmCable ?? HandsPivot.Find("BrazoExtensible_Der");
+                LeftHoldAnchor = LeftHoldAnchor ?? existingLeft.Find("HoldAnchor_Izq");
+                RightHoldAnchor = RightHoldAnchor ?? existingRight.Find("HoldAnchor_Der");
+                return;
+            }
+
+            // Legacy scene had static hand meshes without arm rig references: rebuild clean dual-arm rig at runtime
+            for (int i = HandsPivot.childCount - 1; i >= 0; i--)
+            {
+                Destroy(HandsPivot.GetChild(i).gameObject);
+            }
+
+            Material skinMat = CreateRuntimeHandMaterial("Mat_Runtime_Mano", new Color(0.86f, 0.67f, 0.55f, 1f), 0.25f, 0f);
+            Material sleeveMat = CreateRuntimeHandMaterial("Mat_Runtime_Manga", new Color(0.22f, 0.36f, 0.56f, 1f), 0.25f, 0.1f);
+            Material cableMat = CreateRuntimeHandMaterial("Mat_Runtime_Brazo", new Color(0.16f, 0.20f, 0.26f, 1f), 0.45f, 0.4f);
+
+            System.Collections.Generic.List<Renderer> handRendList = new System.Collections.Generic.List<Renderer>();
+            System.Collections.Generic.List<Renderer> cuffRendList = new System.Collections.Generic.List<Renderer>();
+
+            BuildRuntimeSingleHand(
+                HandsPivot,
+                -0.24f,
+                "Izq",
+                skinMat,
+                sleeveMat,
+                cableMat,
+                handRendList,
+                cuffRendList,
+                out LeftShoulderAnchor,
+                out LeftHandTransform,
+                out LeftArmCable,
+                out LeftHoldAnchor);
+
+            BuildRuntimeSingleHand(
+                HandsPivot,
+                0.24f,
+                "Der",
+                skinMat,
+                sleeveMat,
+                cableMat,
+                handRendList,
+                cuffRendList,
+                out RightShoulderAnchor,
+                out RightHandTransform,
+                out RightArmCable,
+                out RightHoldAnchor);
+
+            HandRenderers = handRendList.ToArray();
+            CuffRenderers = cuffRendList.ToArray();
+        }
+
+        private static void BuildRuntimeSingleHand(
+            Transform parent,
+            float xOffset,
+            string side,
+            Material handMat,
+            Material sleeveMat,
+            Material cableMat,
+            System.Collections.Generic.List<Renderer> handRenderers,
+            System.Collections.Generic.List<Renderer> cuffRenderers,
+            out Transform shoulderAnchor,
+            out Transform handTransform,
+            out Transform cableTransform,
+            out Transform holdAnchor)
+        {
+            GameObject shoulderObj = new GameObject($"Hombro_{side}");
+            shoulderObj.transform.SetParent(parent, false);
+            shoulderObj.transform.localPosition = new Vector3(xOffset * 1.15f, -0.06f, -0.22f);
+            shoulderAnchor = shoulderObj.transform;
+
+            GameObject cableObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cableObj.name = $"BrazoExtensible_{side}";
+            Destroy(cableObj.GetComponent<Collider>());
+            cableObj.transform.SetParent(parent, false);
+            cableObj.GetComponent<Renderer>().sharedMaterial = cableMat;
+            cableTransform = cableObj.transform;
+
+            GameObject handRoot = new GameObject($"ManoRig_{side}");
+            handRoot.transform.SetParent(parent, false);
+            handRoot.transform.localPosition = new Vector3(xOffset, 0f, 0.04f);
+            handRoot.transform.localRotation = Quaternion.Euler(10f, xOffset < 0f ? 10f : -10f, 0f);
+            handTransform = handRoot.transform;
+
+            GameObject cuff = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cuff.name = $"Manguito_{side}";
+            Destroy(cuff.GetComponent<Collider>());
+            cuff.transform.SetParent(handRoot.transform, false);
+            cuff.transform.localPosition = new Vector3(0f, -0.008f, -0.065f);
+            cuff.transform.localScale = new Vector3(0.088f, 0.072f, 0.11f);
+            Renderer cr = cuff.GetComponent<Renderer>();
+            cr.sharedMaterial = sleeveMat;
+            cuffRenderers.Add(cr);
+
+            GameObject palm = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            palm.name = $"Palma_{side}";
+            Destroy(palm.GetComponent<Collider>());
+            palm.transform.SetParent(handRoot.transform, false);
+            palm.transform.localPosition = new Vector3(0f, 0f, 0.045f);
+            palm.transform.localScale = new Vector3(0.082f, 0.048f, 0.125f);
+            Renderer pr = palm.GetComponent<Renderer>();
+            pr.sharedMaterial = handMat;
+            handRenderers.Add(pr);
+
+            GameObject thumb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            thumb.name = $"Pulgar_{side}";
+            Destroy(thumb.GetComponent<Collider>());
+            thumb.transform.SetParent(handRoot.transform, false);
+            thumb.transform.localPosition = new Vector3(xOffset < 0f ? 0.048f : -0.048f, 0.012f, 0.045f);
+            thumb.transform.localScale = new Vector3(0.028f, 0.028f, 0.068f);
+            Renderer tr = thumb.GetComponent<Renderer>();
+            tr.sharedMaterial = handMat;
+            handRenderers.Add(tr);
+
+            GameObject holdObj = new GameObject($"HoldAnchor_{side}");
+            holdObj.transform.SetParent(handRoot.transform, false);
+            holdObj.transform.localPosition = new Vector3(0f, 0.03f, 0.11f);
+            holdAnchor = holdObj.transform;
+        }
+
+        private static Material CreateRuntimeHandMaterial(string name, Color color, float smoothness, float metallic)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material mat = new Material(shader);
+            mat.name = name;
+            if (mat.HasProperty(BaseColorId))
+            {
+                mat.SetColor(BaseColorId, color);
+            }
+
+            if (mat.HasProperty(ColorId))
+            {
+                mat.SetColor(ColorId, color);
+            }
+
+            if (mat.HasProperty("_Smoothness"))
+            {
+                mat.SetFloat("_Smoothness", smoothness);
+            }
+
+            if (mat.HasProperty("_Metallic"))
+            {
+                mat.SetFloat("_Metallic", metallic);
+            }
+
+            return mat;
+        }
+
         private void Update()
         {
             Keyboard kb = Keyboard.current;
@@ -130,7 +359,7 @@ namespace LeBaoSimulator
 
                 if (!IsModalPaused)
                 {
-                    if (kb.tabKey.wasPressedThisFrame)
+                    if (kb.leftAltKey.wasPressedThisFrame || kb.rightAltKey.wasPressedThisFrame)
                     {
                         SetCursorUnlocked(!IsCursorUnlocked);
                     }
@@ -167,6 +396,7 @@ namespace LeBaoSimulator
             if (!IsCursorUnlocked && !IsModalPaused)
             {
                 HandleMouseLook(mouse);
+                UpdateCrouch(kb, Time.deltaTime);
                 HandleMovement(kb);
                 HandleDualHandInput(kb, mouse);
             }
@@ -192,6 +422,22 @@ namespace LeBaoSimulator
             transform.Rotate(Vector3.up, delta.x * MouseSensitivity, Space.World);
             cameraPitch = Mathf.Clamp(cameraPitch - delta.y * MouseSensitivity, -80f, 80f);
             PlayerCamera.transform.localRotation = Quaternion.Euler(cameraPitch, 0f, 0f);
+        }
+
+        private void UpdateCrouch(Keyboard kb, float dt)
+        {
+            IsCrouching = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            float targetHeight = IsCrouching ? CrouchHeight : StandingHeight;
+            float targetEyeY = IsCrouching ? CrouchEyeHeight : StandingEyeHeight;
+
+            if (Controller != null)
+            {
+                float newHeight = Mathf.Lerp(Controller.height, targetHeight, dt * CrouchTransitionSpeed);
+                Controller.height = newHeight;
+                Controller.center = new Vector3(0f, newHeight * 0.5f, 0f);
+            }
+
+            currentEyeHeight = Mathf.Lerp(currentEyeHeight, targetEyeY, dt * CrouchTransitionSpeed);
         }
 
         private void HandleMovement(Keyboard kb)
@@ -236,11 +482,12 @@ namespace LeBaoSimulator
             }
 
             verticalVelocity += Physics.gravity.y * Time.deltaTime;
-            Controller.Move((moveDir * MoveSpeed + Vector3.up * verticalVelocity) * Time.deltaTime);
+            float effectiveSpeed = IsCrouching ? MoveSpeed * CrouchSpeedMultiplier : MoveSpeed;
+            Controller.Move((moveDir * effectiveSpeed + Vector3.up * verticalVelocity) * Time.deltaTime);
 
             if (moveDir.sqrMagnitude > 0.05f)
             {
-                bobTimer += Time.deltaTime * 8.5f;
+                bobTimer += Time.deltaTime * (IsCrouching ? 5.8f : 8.5f);
             }
         }
 
@@ -252,16 +499,7 @@ namespace LeBaoSimulator
             }
 
             Ray ray = new Ray(PlayerCamera.transform.position, PlayerCamera.transform.forward);
-            SimulatorInteractable hitInteractable = null;
-            Vector3 hitPoint = ray.origin + ray.direction * 0.95f;
-            bool hasRayHit = false;
-
-            if (Physics.Raycast(ray, out RaycastHit hit, InteractionRange, ~0, QueryTriggerInteraction.Collide))
-            {
-                hasRayHit = true;
-                hitPoint = hit.point;
-                hitInteractable = hit.collider.GetComponentInParent<SimulatorInteractable>();
-            }
+            SimulatorInteractable hitInteractable = DetectBestInteractable(ray, out Vector3 hitPoint, out bool hasRayHit);
 
             if (hitInteractable != CurrentHoveredInteractable)
             {
@@ -294,35 +532,58 @@ namespace LeBaoSimulator
                 return;
             }
 
+            Vector3 leftAimPoint = hasRayHit
+                ? hitPoint
+                : PlayerCamera.transform.position + PlayerCamera.transform.forward * 1.15f - PlayerCamera.transform.right * 0.16f;
+            Vector3 rightAimPoint = hasRayHit
+                ? hitPoint
+                : PlayerCamera.transform.position + PlayerCamera.transform.forward * 1.15f + PlayerCamera.transform.right * 0.16f;
+
             if (leftDown)
             {
-                TriggerHandAction(HandSide.Left, hitInteractable, hasRayHit, hitPoint, false);
+                TriggerArmMouseAction(HandSide.Left, hitInteractable, leftAimPoint);
+            }
+            else if (leftHeld && leftMouseFreeHold && leftLockedButtonSubIndex < 0)
+            {
+                leftWorldReachTarget = leftAimPoint;
+                leftExtending = true;
             }
 
             if (rightDown)
             {
-                TriggerHandAction(HandSide.Right, hitInteractable, hasRayHit, hitPoint, false);
+                TriggerArmMouseAction(HandSide.Right, hitInteractable, rightAimPoint);
+            }
+            else if (rightHeld && rightMouseFreeHold && rightLockedButtonSubIndex < 0)
+            {
+                rightWorldReachTarget = rightAimPoint;
+                rightExtending = true;
             }
 
-            if (ePressed && hitInteractable != null)
+            if (ePressed && hitInteractable != null && IsMachineControlInteractable(hitInteractable.Type))
             {
                 HandSide preferred = !IsLeftHandBusy ? HandSide.Left : HandSide.Right;
-                TriggerHandAction(preferred, hitInteractable, hasRayHit, hitPoint, false);
+                Vector3 switchReach = hasRayHit ? hitPoint : PlayerCamera.transform.position + PlayerCamera.transform.forward * 1.0f;
+                StartHandPulse(preferred, switchReach);
+                OnInteractRequested?.Invoke(hitInteractable, preferred, false);
             }
 
-            if (rPressed && hitInteractable != null)
+            if (rPressed && hitInteractable != null && !IsMachineControlInteractable(hitInteractable.Type))
             {
                 HandSide preferred = !IsLeftHandBusy ? HandSide.Left : HandSide.Right;
-                TriggerHandAction(preferred, hitInteractable, hasRayHit, hitPoint, true);
+                Vector3 reach = hasRayHit ? hitPoint : PlayerCamera.transform.position + PlayerCamera.transform.forward * 1.0f;
+                StartHandPulse(preferred, reach);
+                OnInteractRequested?.Invoke(hitInteractable, preferred, true);
             }
 
             if (leftUp || !leftHeld)
             {
+                leftMouseFreeHold = false;
                 ReleaseHandHold(HandSide.Left);
             }
 
             if (rightUp || !rightHeld)
             {
+                rightMouseFreeHold = false;
                 ReleaseHandHold(HandSide.Right);
             }
 
@@ -368,12 +629,10 @@ namespace LeBaoSimulator
             return true;
         }
 
-        private void TriggerHandAction(
+        private void TriggerArmMouseAction(
             HandSide side,
             SimulatorInteractable target,
-            bool hasHit,
-            Vector3 hitPoint,
-            bool crookedModifier)
+            Vector3 reachPoint)
         {
             if (target != null && target.Type == InteractableType.BlowStartButton)
             {
@@ -385,12 +644,21 @@ namespace LeBaoSimulator
                 }
             }
 
-            Vector3 reachPoint = hasHit ? hitPoint : PlayerCamera.transform.position + PlayerCamera.transform.forward * 0.88f;
+            if (side == HandSide.Left)
+            {
+                leftMouseFreeHold = true;
+            }
+            else
+            {
+                rightMouseFreeHold = true;
+            }
+
             StartHandPulse(side, reachPoint);
 
-            if (target != null)
+            // Mouse clicks ONLY interact with physical hand targets (never machine ON/OFF switches/panels, which use [E])
+            if (target != null && !IsMachineControlInteractable(target.Type))
             {
-                OnInteractRequested?.Invoke(target, side, crookedModifier);
+                OnInteractRequested?.Invoke(target, side, false);
             }
         }
 
@@ -420,13 +688,13 @@ namespace LeBaoSimulator
             if (side == HandSide.Left)
             {
                 leftWorldReachTarget = worldPoint;
-                leftPulseTimer = 0.24f;
+                leftPulseTimer = 0.34f;
                 leftExtending = true;
             }
             else
             {
                 rightWorldReachTarget = worldPoint;
-                rightPulseTimer = 0.24f;
+                rightPulseTimer = 0.34f;
                 rightExtending = true;
             }
 
@@ -496,7 +764,7 @@ namespace LeBaoSimulator
             if (leftPulseTimer > 0f)
             {
                 leftPulseTimer -= dt;
-                if (leftPulseTimer <= 0f && leftLockedButtonSubIndex < 0)
+                if (leftPulseTimer <= 0f && leftLockedButtonSubIndex < 0 && !leftMouseFreeHold)
                 {
                     leftExtending = false;
                 }
@@ -505,7 +773,7 @@ namespace LeBaoSimulator
             if (rightPulseTimer > 0f)
             {
                 rightPulseTimer -= dt;
-                if (rightPulseTimer <= 0f && rightLockedButtonSubIndex < 0)
+                if (rightPulseTimer <= 0f && rightLockedButtonSubIndex < 0 && !rightMouseFreeHold)
                 {
                     rightExtending = false;
                 }
@@ -629,6 +897,126 @@ namespace LeBaoSimulator
             }
         }
 
+        private SimulatorInteractable DetectBestInteractable(Ray ray, out Vector3 hitPoint, out bool hasRayHit)
+        {
+            float range = Mathf.Max(InteractionRange, 4.0f);
+            hitPoint = ray.origin + ray.direction * 1.05f;
+            hasRayHit = false;
+
+            // Stage 1: Exact RaycastAll sorted by distance
+            RaycastHit[] directHits = Physics.RaycastAll(ray, range, ~0, QueryTriggerInteraction.Collide);
+            if (directHits.Length > 0)
+            {
+                Array.Sort(directHits, (a, b) => a.distance.CompareTo(b.distance));
+
+                float firstOpaqueBlockerDist = range + 1f;
+                SimulatorInteractable bestDirect = null;
+                Vector3 bestDirectPoint = hitPoint;
+                float bestDirectDist = range + 1f;
+
+                for (int i = 0; i < directHits.Length; i++)
+                {
+                    RaycastHit h = directHits[i];
+                    if (h.collider == null || h.collider.transform.IsChildOf(transform))
+                    {
+                        continue;
+                    }
+
+                    if (!hasRayHit && !h.collider.isTrigger)
+                    {
+                        hasRayHit = true;
+                        hitPoint = h.point;
+                    }
+
+                    SimulatorInteractable inter = h.collider.GetComponentInParent<SimulatorInteractable>();
+                    if (inter == null)
+                    {
+                        if (!h.collider.isTrigger && h.distance < firstOpaqueBlockerDist)
+                        {
+                            firstOpaqueBlockerDist = h.distance;
+                        }
+
+                        continue;
+                    }
+
+                    if (h.distance > firstOpaqueBlockerDist + 0.16f)
+                    {
+                        break;
+                    }
+
+                    // Prefer BlownBottle over MoldStation if both are hit along the same line
+                    if (bestDirect == null || (bestDirect.Type == InteractableType.MoldStation && inter.Type == InteractableType.BlownBottle && h.distance <= bestDirectDist + 0.30f))
+                    {
+                        bestDirect = inter;
+                        bestDirectPoint = h.point;
+                        bestDirectDist = h.distance;
+                    }
+                }
+
+                if (bestDirect != null)
+                {
+                    hasRayHit = true;
+                    hitPoint = bestDirectPoint;
+                    return bestDirect;
+                }
+            }
+
+            // Stage 2: Tight aim-assist SphereCast so small knobs, switches, and preforms are easy to aim at
+            RaycastHit[] sphereHits = Physics.SphereCastAll(ray, AimAssistRadius, range, ~0, QueryTriggerInteraction.Collide);
+            SimulatorInteractable bestAssisted = null;
+            Vector3 bestAssistedPoint = hitPoint;
+            float bestScore = float.MaxValue;
+
+            for (int i = 0; i < sphereHits.Length; i++)
+            {
+                RaycastHit h = sphereHits[i];
+                if (h.collider == null || h.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                SimulatorInteractable inter = h.collider.GetComponentInParent<SimulatorInteractable>();
+                if (inter == null)
+                {
+                    continue;
+                }
+
+                Vector3 targetCenter = h.collider.bounds.center;
+                Vector3 toTarget = targetCenter - ray.origin;
+                float forwardDist = Vector3.Dot(toTarget, ray.direction);
+                if (forwardDist < 0.08f || forwardDist > range)
+                {
+                    continue;
+                }
+
+                Vector3 closestOnRay = ray.origin + ray.direction * forwardDist;
+                float perpendicularOffset = Vector3.Distance(targetCenter, closestOnRay);
+
+                // Slight priority boost for small controls and bottles so they snap cleanly
+                float priorityBias = 1.0f;
+                if (inter.Type == InteractableType.OvenKnob || inter.Type == InteractableType.Bf541Key || inter.Type == InteractableType.BlowStartButton || inter.Type == InteractableType.BlownBottle)
+                {
+                    priorityBias = 0.72f;
+                }
+
+                float score = (perpendicularOffset * priorityBias) + (forwardDist * 0.015f);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestAssisted = inter;
+                    bestAssistedPoint = targetCenter;
+                }
+            }
+
+            if (bestAssisted != null)
+            {
+                hasRayHit = true;
+                hitPoint = bestAssistedPoint;
+            }
+
+            return bestAssisted;
+        }
+
         private void UpdateCameraShake(float dt)
         {
             if (PlayerCamera == null)
@@ -636,21 +1024,27 @@ namespace LeBaoSimulator
                 return;
             }
 
+            Vector3 baseCamPos = new Vector3(cameraDefaultLocalPos.x, currentEyeHeight, cameraDefaultLocalPos.z);
             if (cameraShakeTimer > 0f)
             {
                 cameraShakeTimer -= dt;
                 Vector3 offset = UnityEngine.Random.insideUnitSphere * (0.045f * Mathf.Clamp01(cameraShakeTimer * 2f));
-                PlayerCamera.transform.localPosition = cameraDefaultLocalPos + offset;
+                PlayerCamera.transform.localPosition = baseCamPos + offset;
             }
             else
             {
-                PlayerCamera.transform.localPosition = Vector3.Lerp(PlayerCamera.transform.localPosition, cameraDefaultLocalPos, dt * 14f);
+                PlayerCamera.transform.localPosition = Vector3.Lerp(PlayerCamera.transform.localPosition, baseCamPos, dt * 14f);
             }
         }
 
         public bool CanHandInteractWithHovered(HandSide side)
         {
             if (CurrentHoveredInteractable == null)
+            {
+                return false;
+            }
+
+            if (IsMachineControlInteractable(CurrentHoveredInteractable.Type))
             {
                 return false;
             }
@@ -715,6 +1109,15 @@ namespace LeBaoSimulator
             if (!ThermalGlovesEquipped)
             {
                 ToggleThermalGloves();
+            }
+        }
+
+        public void ForceUnequipGlovesForIncident()
+        {
+            if (ThermalGlovesEquipped)
+            {
+                ThermalGlovesEquipped = false;
+                ApplyGloveVisuals();
             }
         }
 

@@ -44,6 +44,8 @@ namespace LeBaoSimulator.Editor
             OvenThermalSystem ovenSystem = systemsObj.AddComponent<OvenThermalSystem>();
             BlowMoldingController blowMolder = systemsObj.AddComponent<BlowMoldingController>();
             TutorialArrowIndicator tutorialArrow = systemsObj.AddComponent<TutorialArrowIndicator>();
+            FaultZoneHighlighter faultHighlighter = systemsObj.AddComponent<FaultZoneHighlighter>();
+            ShiftClockAndEventsManager shiftClockManager = systemsObj.AddComponent<ShiftClockAndEventsManager>();
             SimulatorGameManager gameManager = systemsObj.AddComponent<SimulatorGameManager>();
 
             Transform ovenRoot = FindRecursive(cellRoot, "Horno_LeBao_Root") ?? cellRoot;
@@ -87,6 +89,8 @@ namespace LeBaoSimulator.Editor
             gameManager.AudioManager = audioManager;
             gameManager.TemperaturePanel = tempPanel;
             gameManager.TutorialArrow = tutorialArrow;
+            gameManager.FaultHighlighter = faultHighlighter;
+            gameManager.ShiftClockManager = shiftClockManager;
             gameManager.PpeStationTarget = ppeStationTarget;
             gameManager.PneumaticTarget = pneumaticRegulatorTarget;
             gameManager.OvenPidPanelTarget = pidPanelCenterTarget;
@@ -199,7 +203,7 @@ namespace LeBaoSimulator.Editor
                     zoneInter.Type = InteractableType.PidPanel;
                     zoneInter.ZoneIndex = i;
                     zoneInter.DisplayName = $"Controlador PID Zona {letter}";
-                    zoneInter.ActionHint = "[Clic Izq/Der] Abrir panel 2D de temperaturas (12 zonas)";
+                    zoneInter.ActionHint = "[E] Abrir panel 2D de temperaturas (12 zonas)";
                     if (letter == "F")
                     {
                         pidCenterTarget = zoneObj;
@@ -216,7 +220,7 @@ namespace LeBaoSimulator.Editor
                     marcoInter.Type = InteractableType.PidPanel;
                     marcoInter.ZoneIndex = i;
                     marcoInter.DisplayName = $"Controlador PID Zona {letter}";
-                    marcoInter.ActionHint = "[Clic Izq/Der] Abrir panel 2D de temperaturas (12 zonas)";
+                    marcoInter.ActionHint = "[E] Abrir panel 2D de temperaturas (12 zonas)";
                     count++;
                 }
 
@@ -246,7 +250,7 @@ namespace LeBaoSimulator.Editor
                         inter.ZoneIndex = i;
                         inter.SubIndex = b;
                         inter.DisplayName = $"PID Zona {letter}";
-                        inter.ActionHint = "[Clic Izq/Der] Abrir panel 2D de temperaturas";
+                        inter.ActionHint = "[E] Abrir panel 2D de temperaturas";
                         count++;
                     }
                 }
@@ -292,7 +296,7 @@ namespace LeBaoSimulator.Editor
                 k1.Type = InteractableType.OvenKnob;
                 k1.SubIndex = 1;
                 k1.DisplayName = "Perilla 1: Calefactores IR";
-                k1.ActionHint = "[Clic Izq/Der] Encender / Apagar calefactores infrarrojos";
+                k1.ActionHint = "[E] Encender / Apagar calefactores infrarrojos";
                 count++;
             }
 
@@ -305,7 +309,7 @@ namespace LeBaoSimulator.Editor
                 k2.Type = InteractableType.OvenKnob;
                 k2.SubIndex = 2;
                 k2.DisplayName = "Perilla 2: Cadena Transportadora";
-                k2.ActionHint = "[Clic Izq/Der] Encender / Detener rotación de husillos";
+                k2.ActionHint = "[E] Encender / Detener rotación de husillos";
                 count++;
             }
 
@@ -441,7 +445,7 @@ namespace LeBaoSimulator.Editor
                 gHigh.Type = InteractableType.PressureGauge;
                 gHigh.SubIndex = 1;
                 gHigh.DisplayName = "Manómetro Alta Presión (0-4 MPa)";
-                gHigh.ActionHint = "[Clic Izq/Der] Verificar lectura de alta presión (2.5-3.5 MPa)";
+                gHigh.ActionHint = "[E] Verificar lectura de alta presión (2.5-3.5 MPa)";
                 count++;
             }
 
@@ -453,7 +457,7 @@ namespace LeBaoSimulator.Editor
                 gLow.Type = InteractableType.PressureGauge;
                 gLow.SubIndex = 0;
                 gLow.DisplayName = "Manómetro Baja Presión (0-2.5 MPa)";
-                gLow.ActionHint = "[Clic Izq/Der] Verificar lectura de baja presión (0.8-1.0 MPa)";
+                gLow.ActionHint = "[E] Verificar lectura de baja presión (0.8-1.0 MPa)";
                 count++;
             }
 
@@ -475,9 +479,9 @@ namespace LeBaoSimulator.Editor
             string[] ctrlLabels = { "BF541 Ctrl_0 (AUTO / MANUAL)", "BF541 Ctrl_1 (CLEAR)", "BF541 Ctrl_2 (RESET)" };
             string[] ctrlHints =
             {
-                "[Clic Izq/Der] Alternar modo AUTO / MANUAL",
-                "[Clic Izq/Der] Limpiar alarmas activas",
-                "[Clic Izq/Der] Reiniciar ciclo y regresar a origen"
+                "[E] Alternar modo AUTO / MANUAL",
+                "[E] Limpiar alarmas activas",
+                "[E] Reiniciar ciclo y regresar a origen"
             };
 
             for (int c = 0; c < 3; c++)
@@ -516,8 +520,8 @@ namespace LeBaoSimulator.Editor
                         inter.SubIndex = c;
                         inter.DisplayName = $"BF541 Tecla SET ({r},{c})";
                         inter.ActionHint = r == 0
-                            ? "[Clic Izq/Der] Seleccionar temporizador de soplado"
-                            : (r == 1 ? "[Clic Izq/Der] Incrementar tiempo" : "[Clic Izq/Der] Disminuir tiempo");
+                            ? "[E] Seleccionar temporizador de soplado"
+                            : (r == 1 ? "[E] Incrementar tiempo" : "[E] Disminuir tiempo");
                         count++;
                     }
 
@@ -531,7 +535,7 @@ namespace LeBaoSimulator.Editor
                         inter.ZoneIndex = r;
                         inter.SubIndex = c;
                         inter.DisplayName = $"BF541 Tecla MAN ({r},{c})";
-                        inter.ActionHint = "[Clic Izq/Der] Accionamiento manual (solo modo MANUAL)";
+                        inter.ActionHint = "[E] Accionamiento manual (solo modo MANUAL)";
                         count++;
                     }
                 }
@@ -571,7 +575,7 @@ namespace LeBaoSimulator.Editor
                 SimulatorInteractable bStop = stopBtn.gameObject.AddComponent<SimulatorInteractable>();
                 bStop.Type = InteractableType.EmergencyStopButton;
                 bStop.DisplayName = "Parada de Emergencia (STOP)";
-                bStop.ActionHint = "[Clic Izq/Der] Activar o liberar parada de emergencia";
+                bStop.ActionHint = "[E] Activar o liberar parada de emergencia";
                 count++;
             }
 
@@ -688,14 +692,14 @@ namespace LeBaoSimulator.Editor
                 new Vector3(-1.55f, 0f, 1.48f),
                 new Vector3(0.56f, 0.82f, 0.48f),
                 amberEppMat,
-                "GUANTES EPP\n[G] o [Clic]",
+                "GUANTES EPP\n[G] o [E]",
                 font,
                 new Color(0.36f, 0.20f, 0.04f, 0.96f));
 
             SimulatorInteractable ppeInter = ppeStation.AddComponent<SimulatorInteractable>();
             ppeInter.Type = InteractableType.PpeGloveStation;
             ppeInter.DisplayName = "Estación EPP: Guantes Térmicos";
-            ppeInter.ActionHint = "[Clic Izq/Der] o tecla [G] para equipar guantes térmicos";
+            ppeInter.ActionHint = "[E] o tecla [G] para equipar guantes térmicos";
             ppeStationTarget = ppeStation.transform;
 
             GameObject coldBin = CreateStationTable(
@@ -776,9 +780,9 @@ namespace LeBaoSimulator.Editor
             SimulatorInteractable valveInter = valveStation.AddComponent<SimulatorInteractable>();
             valveInter.Type = InteractableType.PressureRegulator;
             valveInter.DisplayName = "Válvula Reguladora Neumática L-BS511";
-            valveInter.ActionHint = "[Clic Izq/Der] Verificar y calibrar presiones (LP 0.90 / HP 3.00 MPa)";
+            valveInter.ActionHint = "[E] Verificar y calibrar presiones (LP 0.90 / HP 3.00 MPa)";
 
-            CreateStationLabel(valveStation.transform, new Vector3(0f, 0.22f, 0.08f), "AIRE COMPRIMIDO\n[Clic] Calibrar", font, new Color(0.06f, 0.16f, 0.28f, 0.96f), 0.38f, 0.15f);
+            CreateStationLabel(valveStation.transform, new Vector3(0f, 0.22f, 0.08f), "AIRE COMPRIMIDO\n[E] Calibrar", font, new Color(0.06f, 0.16f, 0.28f, 0.96f), 0.38f, 0.15f);
             pneumaticRegulatorTarget = valveStation.transform;
 
             CreateIndustrialLighting(envRoot.transform);
@@ -1062,7 +1066,7 @@ namespace LeBaoSimulator.Editor
             GameObject tutorialPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "RightTutorialPanel",
-                new Vector2(0.705f, 0.495f),
+                new Vector2(0.705f, 0.405f),
                 new Vector2(0.985f, 0.982f),
                 new Color(0.05f, 0.08f, 0.14f, 0.93f),
                 new Color(0.24f, 0.84f, 0.98f, 0.82f));
@@ -1071,19 +1075,46 @@ namespace LeBaoSimulator.Editor
             hud.ModeBadgeText = CreateUiText(headerBar.transform, "ModeBadge", font, 17f, TextAlignmentOptions.Left, new Vector2(0.04f, 0.05f), new Vector2(0.62f, 0.95f), new Color(0.45f, 0.92f, 1f, 1f), true);
             hud.StepBadgeText = CreateUiText(headerBar.transform, "StepBadge", font, 19f, TextAlignmentOptions.Right, new Vector2(0.60f, 0.05f), new Vector2(0.96f, 0.95f), new Color(1f, 0.86f, 0.24f, 1f), true);
 
-            hud.StepTitleText = CreateUiText(tutorialPanel.transform, "StepTitle", font, 26f, TextAlignmentOptions.Left, new Vector2(0.04f, 0.68f), new Vector2(0.96f, 0.82f), Color.white, true);
+            hud.StepTitleText = CreateUiText(tutorialPanel.transform, "StepTitle", font, 24f, TextAlignmentOptions.Left, new Vector2(0.04f, 0.69f), new Vector2(0.96f, 0.82f), Color.white, true);
 
-            GameObject instrBox = CreateUiPanel(tutorialPanel.transform, "InstructionBox", new Vector2(0.03f, 0.26f), new Vector2(0.97f, 0.66f), new Color(0.08f, 0.12f, 0.20f, 0.92f));
-            hud.StepInstructionText = CreateUiText(instrBox.transform, "StepInstruction", font, 20f, TextAlignmentOptions.TopLeft, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.94f), new Color(0.92f, 0.96f, 1f, 1f), false);
+            GameObject instrBox = CreateUiPanel(tutorialPanel.transform, "InstructionBox", new Vector2(0.03f, 0.31f), new Vector2(0.97f, 0.67f), new Color(0.08f, 0.12f, 0.20f, 0.92f));
+            hud.StepInstructionText = CreateUiText(instrBox.transform, "StepInstruction", font, 18f, TextAlignmentOptions.TopLeft, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.94f), new Color(0.92f, 0.96f, 1f, 1f), false);
+            hud.StepInstructionText.enableAutoSizing = true;
+            hud.StepInstructionText.fontSizeMin = 13f;
+            hud.StepInstructionText.fontSizeMax = 19f;
 
-            GameObject progBg = CreateUiPanel(tutorialPanel.transform, "ProgressBg", new Vector2(0.04f, 0.19f), new Vector2(0.96f, 0.235f), new Color(0.16f, 0.22f, 0.30f, 1f));
+            GameObject progBg = CreateUiPanel(tutorialPanel.transform, "ProgressBg", new Vector2(0.04f, 0.255f), new Vector2(0.96f, 0.292f), new Color(0.16f, 0.22f, 0.30f, 1f));
             GameObject progFillObj = CreateUiPanel(progBg.transform, "ProgressFill", Vector2.zero, Vector2.one, new Color(0.18f, 0.88f, 0.56f, 1f));
             hud.StepProgressFill = progFillObj.GetComponent<Image>();
             hud.StepProgressFill.type = Image.Type.Filled;
             hud.StepProgressFill.fillMethod = Image.FillMethod.Horizontal;
 
-            GameObject keysBox = CreateUiPanel(tutorialPanel.transform, "KeysHintBox", new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.165f), new Color(0.10f, 0.16f, 0.24f, 0.94f));
-            hud.StepControlsText = CreateUiText(keysBox.transform, "StepControls", font, 17f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.95f), new Color(1f, 0.90f, 0.38f, 1f), true);
+            GameObject keysBox = CreateUiPanel(tutorialPanel.transform, "KeysHintBox", new Vector2(0.03f, 0.135f), new Vector2(0.97f, 0.238f), new Color(0.10f, 0.16f, 0.24f, 0.94f));
+            hud.StepControlsText = CreateUiText(keysBox.transform, "StepControls", font, 16f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.95f), new Color(1f, 0.90f, 0.38f, 1f), true);
+
+            GameObject tutActionsRow = new GameObject("TutorialActionsRow");
+            tutActionsRow.transform.SetParent(tutorialPanel.transform, false);
+            RectTransform tutRowRt = tutActionsRow.AddComponent<RectTransform>();
+            tutRowRt.anchorMin = new Vector2(0.03f, 0.025f);
+            tutRowRt.anchorMax = new Vector2(0.97f, 0.118f);
+            tutRowRt.offsetMin = Vector2.zero;
+            tutRowRt.offsetMax = Vector2.zero;
+            hud.TutorialActionsRow = tutActionsRow;
+
+            hud.NextTutorialStepButton = CreateUiButton(tutActionsRow.transform, "BtnNextTutorialStep", "SIGUIENTE PASO", font, 15f, new Vector2(0f, 0f), new Vector2(0.485f, 1f), new Color(0.14f, 0.50f, 0.34f, 0.94f));
+            hud.NextTutorialStepButtonText = hud.NextTutorialStepButton.GetComponentInChildren<TMP_Text>();
+            hud.SkipTutorialButton = CreateUiButton(tutActionsRow.transform, "BtnSkipTutorial", "SALTAR TUTORIAL", font, 15f, new Vector2(0.515f, 0f), new Vector2(1f, 1f), new Color(0.68f, 0.22f, 0.18f, 0.94f));
+
+            GameObject shiftClockPanel = CreateBorderedPanel(
+                canvasObj.transform,
+                "ShiftClockPanel",
+                new Vector2(0.382f, 0.892f),
+                new Vector2(0.688f, 0.982f),
+                new Color(0.05f, 0.09f, 0.15f, 0.92f),
+                new Color(0.32f, 0.82f, 0.98f, 0.78f));
+            hud.ShiftClockPanel = shiftClockPanel;
+            hud.ShiftClockTimeText = CreateUiText(shiftClockPanel.transform, "ClockTimeText", font, 28f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.36f), new Vector2(0.96f, 0.96f), Color.white, true);
+            hud.ShiftClockSubtitleText = CreateUiText(shiftClockPanel.transform, "ClockSubtitleText", font, 14f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.38f), new Color(0.75f, 0.90f, 1f, 0.95f), true);
 
             GameObject crosshairGroup = new GameObject("CrosshairGroup");
             crosshairGroup.transform.SetParent(canvasObj.transform, false);
@@ -1128,28 +1159,44 @@ namespace LeBaoSimulator.Editor
             GameObject alertPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "AlertBannerPanel",
-                new Vector2(0.24f, 0.875f),
-                new Vector2(0.69f, 0.975f),
+                new Vector2(0.382f, 0.782f),
+                new Vector2(0.688f, 0.882f),
                 new Color(0.68f, 0.12f, 0.08f, 0.96f),
                 new Color(1f, 0.75f, 0.25f, 0.95f));
             hud.AlertBannerPanel = alertPanel;
-            hud.AlertBannerText = CreateUiText(alertPanel.transform, "AlertBannerText", font, 20f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.94f), Color.white, true);
+            hud.AlertBannerText = CreateUiText(alertPanel.transform, "AlertBannerText", font, 19f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.94f), Color.white, true);
+
+            Color bidonHeaderCol = new Color(0.30f, 0.76f, 0.98f, 0.44f);
+            Color bidonPanelCol = new Color(0.26f, 0.72f, 0.96f, 0.28f);
+            Color bidonBtnCol = new Color(0.36f, 0.80f, 0.99f, 0.36f);
+            Color bidonBorderCol = new Color(0.68f, 0.93f, 1.0f, 0.80f);
+
+            hud.FaultDropdownToggleButton = CreateUiButton(
+                canvasObj.transform,
+                "FaultDropdownToggleButton",
+                "▲  SIMULACION FALLAS (Alt / 1-4)",
+                font,
+                16f,
+                new Vector2(0.015f, 0.015f),
+                new Vector2(0.245f, 0.068f),
+                bidonHeaderCol);
+            hud.FaultDropdownToggleText = hud.FaultDropdownToggleButton.GetComponentInChildren<TMP_Text>();
 
             GameObject faultPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "FaultSimulationPanel",
-                new Vector2(0.015f, 0.015f),
-                new Vector2(0.242f, 0.315f),
-                new Color(0.06f, 0.09f, 0.14f, 0.92f),
-                new Color(0.96f, 0.72f, 0.24f, 0.65f));
-            TMP_Text faultHeader = CreateUiText(faultPanel.transform, "FaultHeader", font, 17f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.84f), new Vector2(0.97f, 0.98f), new Color(1f, 0.82f, 0.32f, 1f), true);
-            faultHeader.text = "SIMULACION FALLAS (Tab / 1-4)";
+                new Vector2(0.015f, 0.072f),
+                new Vector2(0.245f, 0.360f),
+                bidonPanelCol,
+                bidonBorderCol);
+            hud.FaultDropdownContent = faultPanel;
 
-            hud.FaultLowPressureButton = CreateUiButton(faultPanel.transform, "BtnFaultLowPressure", "[1] Bajar Presión Alta (<2 MPa)", font, 16f, new Vector2(0.04f, 0.67f), new Vector2(0.96f, 0.82f), new Color(0.55f, 0.24f, 0.12f, 1f));
-            hud.FaultPidMismatchButton = CreateUiButton(faultPanel.transform, "BtnFaultPidSpread", "[2] Descalibrar PID (Espesor)", font, 16f, new Vector2(0.04f, 0.50f), new Vector2(0.96f, 0.65f), new Color(0.58f, 0.34f, 0.10f, 1f));
-            hud.FaultOverheatButton = CreateUiButton(faultPanel.transform, "BtnFaultOverheat", "Sobrecalentar PID (>135 C)", font, 16f, new Vector2(0.04f, 0.33f), new Vector2(0.96f, 0.48f), new Color(0.65f, 0.14f, 0.14f, 1f));
-            hud.FaultJamButton = CreateUiButton(faultPanel.transform, "BtnFaultJam", "[3] Simular Atasco en Horno", font, 16f, new Vector2(0.04f, 0.16f), new Vector2(0.96f, 0.31f), new Color(0.48f, 0.16f, 0.34f, 1f));
-            hud.FaultRestoreButton = CreateUiButton(faultPanel.transform, "BtnFaultRestore", "[4] Restaurar Condiciones OK", font, 16f, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.14f), new Color(0.14f, 0.48f, 0.24f, 1f));
+            hud.FaultLowPressureButton = CreateUiButton(faultPanel.transform, "BtnFaultLowPressure", "[1] Bajar Presión Alta (<2 MPa)", font, 16f, new Vector2(0.04f, 0.805f), new Vector2(0.96f, 0.970f), bidonBtnCol);
+            hud.FaultPidMismatchButton = CreateUiButton(faultPanel.transform, "BtnFaultPidSpread", "[2] Descalibrar PID (Espesor)", font, 16f, new Vector2(0.04f, 0.615f), new Vector2(0.96f, 0.780f), bidonBtnCol);
+            hud.FaultOverheatButton = CreateUiButton(faultPanel.transform, "BtnFaultOverheat", "Sobrecalentar PID (>135 C)", font, 16f, new Vector2(0.04f, 0.425f), new Vector2(0.96f, 0.590f), bidonBtnCol);
+            hud.FaultJamButton = CreateUiButton(faultPanel.transform, "BtnFaultJam", "[3] Simular Atasco en Horno", font, 16f, new Vector2(0.04f, 0.235f), new Vector2(0.96f, 0.400f), bidonBtnCol);
+            hud.FaultRestoreButton = CreateUiButton(faultPanel.transform, "BtnFaultRestore", "[4] Restaurar Condiciones OK", font, 16f, new Vector2(0.04f, 0.045f), new Vector2(0.96f, 0.210f), bidonBtnCol);
+            faultPanel.SetActive(false);
 
             GameObject offscreenObj = new GameObject("OffscreenTutorialArrow");
             offscreenObj.transform.SetParent(canvasObj.transform, false);

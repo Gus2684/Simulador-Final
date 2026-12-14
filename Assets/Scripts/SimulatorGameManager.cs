@@ -13,6 +13,8 @@ namespace LeBaoSimulator
         public IndustrialAudioManager AudioManager;
         public TemperatureConfigPanel TemperaturePanel;
         public TutorialArrowIndicator TutorialArrow;
+        public FaultZoneHighlighter FaultHighlighter;
+        public ShiftClockAndEventsManager ShiftClockManager;
 
         public Transform PpeStationTarget;
         public Transform PneumaticTarget;
@@ -26,6 +28,12 @@ namespace LeBaoSimulator
 
         private void Awake()
         {
+            TMPro.TMP_FontAsset font = HudController != null && HudController.ScoreSummaryText != null
+                ? HudController.ScoreSummaryText.font
+                : TMPro.TMP_Settings.defaultFontAsset;
+
+            EnsureMissingSceneReferencesAtRuntime(font);
+
             if (BlowMolder != null)
             {
                 BlowMolder.ConfigureServices(QualityEvaluator, AudioManager);
@@ -34,6 +42,321 @@ namespace LeBaoSimulator
             if (TemperaturePanel != null)
             {
                 TemperaturePanel.Initialize(OvenSystem, AudioManager);
+            }
+
+            if (FaultHighlighter == null)
+            {
+                FaultHighlighter = GetComponent<FaultZoneHighlighter>() ?? gameObject.AddComponent<FaultZoneHighlighter>();
+            }
+
+            if (ShiftClockManager == null)
+            {
+                ShiftClockManager = GetComponent<ShiftClockAndEventsManager>() ?? gameObject.AddComponent<ShiftClockAndEventsManager>();
+            }
+
+            FaultHighlighter.Configure(
+                OvenSystem,
+                BlowMolder,
+                OperatorController,
+                PpeStationTarget,
+                PneumaticTarget,
+                OvenPidPanelTarget,
+                font);
+
+            ShiftClockManager.Configure(
+                OvenSystem,
+                BlowMolder,
+                OperatorController,
+                TutorialManager,
+                FaultHighlighter);
+        }
+
+        private void EnsureMissingSceneReferencesAtRuntime(TMPro.TMP_FontAsset font)
+        {
+            if (AudioManager == null)
+            {
+                AudioManager = GetComponent<IndustrialAudioManager>() ?? FindAnyObjectByType<IndustrialAudioManager>();
+                if (AudioManager == null)
+                {
+                    AudioManager = gameObject.AddComponent<IndustrialAudioManager>();
+                }
+            }
+
+            if (TutorialArrow == null)
+            {
+                TutorialArrow = GetComponent<TutorialArrowIndicator>() ?? FindAnyObjectByType<TutorialArrowIndicator>();
+                if (TutorialArrow == null)
+                {
+                    TutorialArrow = gameObject.AddComponent<TutorialArrowIndicator>();
+                }
+            }
+
+            Camera playerCam = OperatorController != null && OperatorController.PlayerCamera != null
+                ? OperatorController.PlayerCamera
+                : Camera.main;
+            Transform hudRoot = HudController != null ? HudController.transform : null;
+            TutorialArrow.ConfigureRuntimeUi(playerCam, hudRoot, font);
+
+            if (TemperaturePanel == null)
+            {
+                TemperaturePanel = FindAnyObjectByType<TemperatureConfigPanel>();
+                if (TemperaturePanel == null && hudRoot != null)
+                {
+                    TemperaturePanel = TemperatureConfigPanel.CreateRuntimeModal(hudRoot, font);
+                }
+            }
+
+            if (PneumaticTarget == null)
+            {
+                GameObject valveObj = GameObject.Find("Valvula_Reguladora_Neumatica");
+                if (valveObj != null)
+                {
+                    PneumaticTarget = valveObj.transform;
+                }
+            }
+
+            if (OvenPidPanelTarget == null)
+            {
+                GameObject pidF = GameObject.Find("PID_Zona_F");
+                if (pidF != null)
+                {
+                    OvenPidPanelTarget = pidF.transform;
+                }
+                else if (OvenSystem != null && OvenSystem.GeneralTempScreen != null)
+                {
+                    OvenPidPanelTarget = OvenSystem.GeneralTempScreen.transform;
+                }
+            }
+
+            // Ensure all 12 PID zone housings have tight, accurately centered colliders for [E]
+            for (int i = 0; i < 12; i++)
+            {
+                char letter = (char)('A' + i);
+                GameObject zoneObj = GameObject.Find($"PID_Zona_{letter}");
+                if (zoneObj != null)
+                {
+                    if (zoneObj.GetComponent<Collider>() == null)
+                    {
+                        EnsureRuntimeTightCollider(zoneObj, new Vector3(0.085f, 0.045f, 0.085f));
+                    }
+
+                    if (zoneObj.GetComponent<SimulatorInteractable>() == null)
+                    {
+                        SimulatorInteractable pi = zoneObj.AddComponent<SimulatorInteractable>();
+                        pi.Type = InteractableType.PidPanel;
+                        pi.ZoneIndex = i;
+                        pi.DisplayName = $"Controlador PID Zona {letter}";
+                        pi.ActionHint = "[E] Abrir panel 2D de temperaturas (12 zonas)";
+                    }
+                }
+            }
+
+            // Improve collider ergonomics on small frequently-used controls
+            if (OvenSystem != null)
+            {
+                if (OvenSystem.Knob1Pivot != null)
+                {
+                    EnsureRuntimeTightCollider(OvenSystem.Knob1Pivot.gameObject, new Vector3(0.11f, 0.11f, 0.11f));
+                }
+
+                if (OvenSystem.Knob2Pivot != null)
+                {
+                    EnsureRuntimeTightCollider(OvenSystem.Knob2Pivot.gameObject, new Vector3(0.11f, 0.11f, 0.11f));
+                }
+            }
+
+            if (BlowMolder != null)
+            {
+                if (BlowMolder.Bf541AutoKeyTransform != null)
+                {
+                    EnsureRuntimeTightCollider(BlowMolder.Bf541AutoKeyTransform.gameObject, new Vector3(0.065f, 0.065f, 0.065f));
+                }
+
+                if (BlowMolder.LeftGreenButton != null)
+                {
+                    EnsureRuntimeTightCollider(BlowMolder.LeftGreenButton.gameObject, new Vector3(0.13f, 0.13f, 0.13f));
+                }
+
+                if (BlowMolder.RightGreenButton != null)
+                {
+                    EnsureRuntimeTightCollider(BlowMolder.RightGreenButton.gameObject, new Vector3(0.13f, 0.13f, 0.13f));
+                }
+
+                if (BlowMolder.EmergencyStopButton != null)
+                {
+                    EnsureRuntimeTightCollider(BlowMolder.EmergencyStopButton.gameObject, new Vector3(0.13f, 0.13f, 0.13f));
+                }
+            }
+
+            if (BlowMolder != null && BlowMolder.Bf541AutoKeyTransform == null)
+            {
+                GameObject ctrl0 = GameObject.Find("BF541_Tecla_Ctrl_0");
+                if (ctrl0 != null)
+                {
+                    BlowMolder.Bf541AutoKeyTransform = ctrl0.transform;
+                }
+            }
+
+            if (OperatorController != null && BlowMolder != null)
+            {
+                if (OperatorController.LeftGreenButtonTarget == null)
+                {
+                    OperatorController.LeftGreenButtonTarget = BlowMolder.LeftGreenButton;
+                }
+
+                if (OperatorController.RightGreenButtonTarget == null)
+                {
+                    OperatorController.RightGreenButtonTarget = BlowMolder.RightGreenButton;
+                }
+            }
+
+            if (PpeStationTarget == null)
+            {
+                GameObject existingPpe = GameObject.Find("Estacion_Guantes_EPP");
+                if (existingPpe != null)
+                {
+                    PpeStationTarget = existingPpe.transform;
+                }
+                else
+                {
+                    PpeStationTarget = CreateRuntimePpeStation(font);
+                }
+            }
+        }
+
+        private Transform CreateRuntimePpeStation(TMPro.TMP_FontAsset font)
+        {
+            GameObject station = new GameObject("Estacion_Guantes_EPP");
+            station.transform.position = new Vector3(-1.55f, 0f, 1.48f);
+
+            GameObject mesa = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mesa.name = "Mesa";
+            mesa.transform.SetParent(station.transform, false);
+            mesa.transform.localPosition = new Vector3(0f, 0.41f, 0f);
+            mesa.transform.localScale = new Vector3(0.56f, 0.82f, 0.48f);
+            Destroy(mesa.GetComponent<Collider>());
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material amberMat = new Material(shader);
+            Color amber = new Color(0.88f, 0.52f, 0.08f, 1f);
+            if (amberMat.HasProperty("_BaseColor"))
+            {
+                amberMat.SetColor("_BaseColor", amber);
+            }
+
+            if (amberMat.HasProperty("_Color"))
+            {
+                amberMat.SetColor("_Color", amber);
+            }
+
+            mesa.GetComponent<Renderer>().sharedMaterial = amberMat;
+
+            BoxCollider col = station.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 0.51f, 0f);
+            col.size = new Vector3(0.56f, 1.07f, 0.48f);
+
+            SimulatorInteractable inter = station.AddComponent<SimulatorInteractable>();
+            inter.Type = InteractableType.PpeGloveStation;
+            inter.DisplayName = "Estación EPP: Guantes Térmicos";
+            inter.ActionHint = "[E] o tecla [G] para equipar guantes térmicos";
+
+            GameObject labelCanvasObj = new GameObject("WorldLabel");
+            labelCanvasObj.transform.SetParent(station.transform, false);
+            labelCanvasObj.transform.localPosition = new Vector3(0f, 1.06f, 0.22f);
+            labelCanvasObj.transform.rotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
+            labelCanvasObj.transform.localScale = Vector3.one * 0.0012f;
+
+            Canvas c = labelCanvasObj.AddComponent<Canvas>();
+            c.renderMode = RenderMode.WorldSpace;
+            RectTransform rt = labelCanvasObj.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(633f, 233f);
+
+            GameObject bgObj = new GameObject("Bg");
+            bgObj.transform.SetParent(labelCanvasObj.transform, false);
+            UnityEngine.UI.Image bgImg = bgObj.AddComponent<UnityEngine.UI.Image>();
+            bgImg.color = new Color(0.36f, 0.20f, 0.04f, 0.96f);
+            RectTransform bgRt = bgObj.GetComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+
+            GameObject txtObj = new GameObject("Label");
+            txtObj.transform.SetParent(bgObj.transform, false);
+            TMPro.TextMeshProUGUI tmp = txtObj.AddComponent<TMPro.TextMeshProUGUI>();
+            if (font != null)
+            {
+                tmp.font = font;
+            }
+
+            tmp.fontSize = 46f;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 24f;
+            tmp.fontSizeMax = 52f;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            tmp.fontStyle = TMPro.FontStyles.Bold;
+            tmp.text = "GUANTES EPP\n[G] o [E]";
+            RectTransform txtRt = txtObj.GetComponent<RectTransform>();
+            txtRt.anchorMin = new Vector2(0.05f, 0.05f);
+            txtRt.anchorMax = new Vector2(0.95f, 0.95f);
+            txtRt.offsetMin = Vector2.zero;
+            txtRt.offsetMax = Vector2.zero;
+
+            return station.transform;
+        }
+
+        private static void EnsureRuntimeTightCollider(GameObject target, Vector3 minLocalSize)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            BoxCollider col = target.GetComponent<BoxCollider>();
+            if (col == null)
+            {
+                col = target.AddComponent<BoxCollider>();
+            }
+
+            Renderer[] renderers = target.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds worldBounds = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null || r.GetComponentInParent<Canvas>() != null)
+                {
+                    continue;
+                }
+
+                if (!hasBounds)
+                {
+                    worldBounds = r.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    worldBounds.Encapsulate(r.bounds);
+                }
+            }
+
+            if (hasBounds)
+            {
+                Vector3 localCenter = target.transform.InverseTransformPoint(worldBounds.center);
+                Vector3 localSize = target.transform.InverseTransformVector(worldBounds.size);
+                col.center = localCenter;
+                col.size = new Vector3(
+                    Mathf.Max(Mathf.Abs(localSize.x), minLocalSize.x),
+                    Mathf.Max(Mathf.Abs(localSize.y), minLocalSize.y),
+                    Mathf.Max(Mathf.Abs(localSize.z), minLocalSize.z));
+            }
+            else
+            {
+                col.size = new Vector3(
+                    Mathf.Max(col.size.x, minLocalSize.x),
+                    Mathf.Max(col.size.y, minLocalSize.y),
+                    Mathf.Max(col.size.z, minLocalSize.z));
             }
         }
 
@@ -74,6 +397,19 @@ namespace LeBaoSimulator
                 HudController.OnFaultOverheatClicked += InjectPidOverheatFault;
                 HudController.OnFaultJamClicked += InjectJamFault;
                 HudController.OnFaultRestoreClicked += RestoreAllOptimal;
+                HudController.OnSkipTutorialClicked += HandleSkipTutorialClicked;
+                HudController.OnNextTutorialStepClicked += HandleNextTutorialStepClicked;
+            }
+
+            if (TutorialManager != null)
+            {
+                TutorialManager.OnTutorialStepEntered += HandleTutorialStepEntered;
+                TutorialManager.OnTutorialSkippedOrCompleted += HandleTutorialSkippedOrCompleted;
+            }
+
+            if (ShiftClockManager != null)
+            {
+                ShiftClockManager.OnShiftIncidentTriggered += HandleShiftIncidentTriggered;
             }
 
             if (TemperaturePanel != null)
@@ -119,6 +455,19 @@ namespace LeBaoSimulator
                 HudController.OnFaultOverheatClicked -= InjectPidOverheatFault;
                 HudController.OnFaultJamClicked -= InjectJamFault;
                 HudController.OnFaultRestoreClicked -= RestoreAllOptimal;
+                HudController.OnSkipTutorialClicked -= HandleSkipTutorialClicked;
+                HudController.OnNextTutorialStepClicked -= HandleNextTutorialStepClicked;
+            }
+
+            if (TutorialManager != null)
+            {
+                TutorialManager.OnTutorialStepEntered -= HandleTutorialStepEntered;
+                TutorialManager.OnTutorialSkippedOrCompleted -= HandleTutorialSkippedOrCompleted;
+            }
+
+            if (ShiftClockManager != null)
+            {
+                ShiftClockManager.OnShiftIncidentTriggered -= HandleShiftIncidentTriggered;
             }
 
             if (TemperaturePanel != null)
@@ -144,7 +493,7 @@ namespace LeBaoSimulator
             if (HudController != null)
             {
                 BuildHoverText(OperatorController != null ? OperatorController.CurrentHoveredInteractable : null, out string title, out string hint);
-                HudController.RefreshHud(TutorialManager, OperatorController, AudioManager, title, hint);
+                HudController.RefreshHud(TutorialManager, OperatorController, AudioManager, ShiftClockManager, FaultHighlighter, title, hint);
             }
         }
 
@@ -166,7 +515,12 @@ namespace LeBaoSimulator
                 case TutorialStep.EquipPpe:
                     if (PpeStationTarget != null)
                     {
-                        TutorialArrow.SetTarget(PpeStationTarget.position, "GUANTES [G]", 0.42f);
+                        TutorialArrow.SetTarget(
+                            PpeStationTarget.position + Vector3.up * 0.45f,
+                            "ESTACION GUANTES EPP",
+                            0.62f,
+                            "PRESIONA [G] o [E] AQUI",
+                            new Vector3(0.64f, 0.90f, 0.56f));
                     }
                     else
                     {
@@ -178,11 +532,21 @@ namespace LeBaoSimulator
                 case TutorialStep.PneumaticCheck:
                     if (BlowMolder != null && BlowMolder.IsEmergencyStopPressed && BlowMolder.EmergencyStopButton != null)
                     {
-                        TutorialArrow.SetTarget(BlowMolder.EmergencyStopButton.position, "LIBERAR STOP", 0.24f);
+                        TutorialArrow.SetTarget(
+                            BlowMolder.EmergencyStopButton.position,
+                            "BOTON STOP EMERGENCIA",
+                            0.28f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.20f, 0.20f, 0.20f));
                     }
                     else if (PneumaticTarget != null)
                     {
-                        TutorialArrow.SetTarget(PneumaticTarget.position, "NEUMATICA", 0.30f);
+                        TutorialArrow.SetTarget(
+                            PneumaticTarget.position,
+                            "VALVULA NEUMATICA",
+                            0.36f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.32f, 0.36f, 0.28f));
                     }
 
                     break;
@@ -190,11 +554,21 @@ namespace LeBaoSimulator
                 case TutorialStep.OvenPowerAndPid:
                     if (OvenSystem != null && !OvenSystem.HeatersEnabled && OvenSystem.Knob1Pivot != null)
                     {
-                        TutorialArrow.SetTarget(OvenSystem.Knob1Pivot.position, "PERILLA 1 (IR)", 0.24f);
+                        TutorialArrow.SetTarget(
+                            OvenSystem.Knob1Pivot.position,
+                            "PERILLA 1 (CALEFACTORES)",
+                            0.28f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.18f, 0.18f, 0.18f));
                     }
                     else if (OvenPidPanelTarget != null)
                     {
-                        TutorialArrow.SetTarget(OvenPidPanelTarget.position, "PANEL PID", 0.28f);
+                        TutorialArrow.SetTarget(
+                            OvenPidPanelTarget.position,
+                            "PANEL PID HORNO",
+                            0.34f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.66f, 0.48f, 0.18f));
                     }
 
                     break;
@@ -202,11 +576,21 @@ namespace LeBaoSimulator
                 case TutorialStep.WaitThermalAndLoad:
                     if (OvenSystem != null && !OvenSystem.ConveyorEnabled && OvenSystem.Knob2Pivot != null)
                     {
-                        TutorialArrow.SetTarget(OvenSystem.Knob2Pivot.position, "PERILLA 2", 0.24f);
+                        TutorialArrow.SetTarget(
+                            OvenSystem.Knob2Pivot.position,
+                            "PERILLA 2 (CADENA HORNO)",
+                            0.28f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.18f, 0.18f, 0.18f));
                     }
                     else if (OvenSystem != null && OvenSystem.GeneralTempScreen != null)
                     {
-                        TutorialArrow.SetTarget(OvenSystem.GeneralTempScreen.transform.position, "ESPERAR PV=SV", 0.26f);
+                        TutorialArrow.SetTarget(
+                            OvenSystem.GeneralTempScreen.transform.position,
+                            "ESPERANDO PV = SV",
+                            0.30f,
+                            "CALENTANDO PREFORMAS...",
+                            new Vector3(0.28f, 0.22f, 0.16f));
                     }
 
                     break;
@@ -216,7 +600,12 @@ namespace LeBaoSimulator
                     {
                         if (BlowMolder != null)
                         {
-                            TutorialArrow.SetTarget(BlowMolder.GetMoldCavityWorldPosition(), "MOLDE L-BS511", 0.36f);
+                            TutorialArrow.SetTarget(
+                                BlowMolder.GetMoldCavityWorldPosition(),
+                                "CAVIDAD MOLDE L-BS511",
+                                0.42f,
+                                "CLIC IZQ o DER AQUI",
+                                new Vector3(0.46f, 0.52f, 0.46f));
                         }
                     }
                     else if (OvenSystem != null)
@@ -224,7 +613,12 @@ namespace LeBaoSimulator
                         Transform readySpindle = OvenSystem.GetBestReadySpindleTransform();
                         if (readySpindle != null)
                         {
-                            TutorialArrow.SetTarget(readySpindle.position, "PREFORMA LISTA", 0.28f);
+                            TutorialArrow.SetTarget(
+                                readySpindle.position,
+                                "PREFORMA CALIENTE",
+                                0.34f,
+                                "CLIC IZQ o DER PARA TOMAR",
+                                new Vector3(0.22f, 0.32f, 0.22f));
                         }
                     }
 
@@ -235,22 +629,42 @@ namespace LeBaoSimulator
                     {
                         if (!BlowMolder.IsAutoMode && BlowMolder.Bf541AutoKeyTransform != null)
                         {
-                            TutorialArrow.SetTarget(BlowMolder.Bf541AutoKeyTransform.position, "MODO AUTO", 0.22f);
+                            TutorialArrow.SetTarget(
+                                BlowMolder.Bf541AutoKeyTransform.position,
+                                "TECLA AUTO (Ctrl_0)",
+                                0.26f,
+                                "APUNTA Y PRESIONA [E]",
+                                new Vector3(0.16f, 0.16f, 0.14f));
                         }
                         else if (BlowMolder.CurrentStage == BlowCycleStage.Idle)
                         {
                             if (BlowMolder.IsLeftGreenHeld && !BlowMolder.IsRightGreenHeld && BlowMolder.RightGreenButton != null)
                             {
-                                TutorialArrow.SetTarget(BlowMolder.RightGreenButton.position, "CLIC DER", 0.22f);
+                                TutorialArrow.SetTarget(
+                                    BlowMolder.RightGreenButton.position,
+                                    "BOTON VERDE DERECHO",
+                                    0.26f,
+                                    "MANTEN CLIC DER AQUI",
+                                    new Vector3(0.18f, 0.18f, 0.18f));
                             }
                             else if (BlowMolder.IsRightGreenHeld && !BlowMolder.IsLeftGreenHeld && BlowMolder.LeftGreenButton != null)
                             {
-                                TutorialArrow.SetTarget(BlowMolder.LeftGreenButton.position, "CLIC IZQ", 0.22f);
+                                TutorialArrow.SetTarget(
+                                    BlowMolder.LeftGreenButton.position,
+                                    "BOTON VERDE IZQUIERDO",
+                                    0.26f,
+                                    "MANTEN CLIC IZQ AQUI",
+                                    new Vector3(0.18f, 0.18f, 0.18f));
                             }
                             else if (BlowMolder.LeftGreenButton != null && BlowMolder.RightGreenButton != null)
                             {
                                 Vector3 mid = (BlowMolder.LeftGreenButton.position + BlowMolder.RightGreenButton.position) * 0.5f;
-                                TutorialArrow.SetTarget(mid, "BIMANUAL L+R", 0.26f);
+                                TutorialArrow.SetTarget(
+                                    mid,
+                                    "BOTONES VERDES BIMANUAL",
+                                    0.30f,
+                                    "MANTEN CLIC IZQ + CLIC DER",
+                                    new Vector3(0.48f, 0.20f, 0.20f));
                             }
                         }
                         else
@@ -268,7 +682,12 @@ namespace LeBaoSimulator
                         string lbl = OperatorController.HeldBottleResult.IsApproved ? "ESTACION APTO" : "ESTACION DESCARTE";
                         if (dest != null)
                         {
-                            TutorialArrow.SetTarget(dest.position, lbl, 0.42f);
+                            TutorialArrow.SetTarget(
+                                dest.position,
+                                lbl,
+                                0.44f,
+                                "CLIC IZQ o DER PARA DEPOSITAR",
+                                new Vector3(0.76f, 0.56f, 0.68f));
                         }
                     }
                     else if (BlowMolder != null)
@@ -276,10 +695,73 @@ namespace LeBaoSimulator
                         Transform bottleTf = BlowMolder.GetCurrentBottleTransform();
                         if (bottleTf != null)
                         {
-                            TutorialArrow.SetTarget(bottleTf.position, "RETIRAR BIDON", 0.36f);
+                            TutorialArrow.SetTarget(
+                                bottleTf.position,
+                                "BIDON TERMINADO",
+                                0.40f,
+                                "CLIC IZQ o DER PARA RETIRAR",
+                                new Vector3(0.36f, 0.52f, 0.36f));
                         }
                     }
 
+                    break;
+
+                case TutorialStep.FaultLowPressure:
+                    if (PneumaticTarget != null)
+                    {
+                        TutorialArrow.SetTarget(
+                            PneumaticTarget.position,
+                            "FALLA: PRESION BAJA",
+                            0.38f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.36f, 0.40f, 0.30f));
+                    }
+
+                    break;
+
+                case TutorialStep.FaultPidSpread:
+                case TutorialStep.FaultPidOverheat:
+                case TutorialStep.FaultUnderheatPearlescence:
+                    if (OvenPidPanelTarget != null)
+                    {
+                        TutorialArrow.SetTarget(
+                            OvenPidPanelTarget.position,
+                            "FALLA: PANEL PID",
+                            0.40f,
+                            "APUNTA Y PRESIONA [E]",
+                            new Vector3(0.70f, 0.52f, 0.20f));
+                    }
+
+                    break;
+
+                case TutorialStep.FaultOvenJam:
+                    if (OperatorController.CurrentHeldKind == HeldItemKind.HotPreform && ScrapBinDropPoint != null)
+                    {
+                        TutorialArrow.SetTarget(
+                            ScrapBinDropPoint.position,
+                            "ESTACION DESCARTE",
+                            0.44f,
+                            "CLIC IZQ o DER PARA DESCARTAR",
+                            new Vector3(0.76f, 0.56f, 0.68f));
+                    }
+                    else if (OvenSystem != null)
+                    {
+                        Transform jamTf = OvenSystem.GetJammedSpindleTransform();
+                        if (jamTf != null)
+                        {
+                            TutorialArrow.SetTarget(
+                                jamTf.position,
+                                "PREFORMA ATASCADA",
+                                0.36f,
+                                "CLIC IZQ o DER PARA RETIRAR",
+                                new Vector3(0.24f, 0.34f, 0.24f));
+                        }
+                    }
+
+                    break;
+
+                case TutorialStep.FaultTransferAndHumanErrors:
+                    TutorialArrow.Hide();
                     break;
             }
         }
@@ -519,6 +1001,7 @@ namespace LeBaoSimulator
                 {
                     AudioManager?.PlaySuccess();
                     OperatorController.ClearHeldItem();
+                    TutorialManager?.RegisterBurnedScrapUnit();
                     HudController?.ShowAlert("Preforma quemada descartada correctamente.", 3.0f);
                     return;
                 }
@@ -626,8 +1109,108 @@ namespace LeBaoSimulator
             TutorialManager?.ToggleMode();
             string modeLabel = TutorialManager != null && TutorialManager.CurrentMode == SimulationMode.GuidedTutorial
                 ? "Modo Tutorial Guiado activado."
-                : "Modo Evaluación Libre activado.";
-            HudController?.ShowAlert(modeLabel, 2.5f);
+                : "Jornada Normal activada: produzca bidones y atienda incidentes en planta.";
+            HudController?.ShowAlert(modeLabel, 3.0f);
+        }
+
+        private void HandleSkipTutorialClicked()
+        {
+            AudioManager?.PlayClick();
+            TutorialManager?.SkipTutorial();
+        }
+
+        private void HandleNextTutorialStepClicked()
+        {
+            AudioManager?.PlayClick();
+            TutorialManager?.AdvanceCurrentStepManually();
+        }
+
+        private void HandleTutorialStepEntered(TutorialStep step)
+        {
+            if (TutorialManager == null || TutorialManager.CurrentMode != SimulationMode.GuidedTutorial)
+            {
+                return;
+            }
+
+            switch (step)
+            {
+                case TutorialStep.FaultLowPressure:
+                    OvenSystem?.PrepareReadyForNormalShift();
+                    FaultHighlighter?.ClearIncidentFlags();
+                    BlowMolder?.InjectLowAirPressureFault();
+                    TutorialManager.MarkStepFaultInjected();
+                    HudController?.ShowAlert("TUTORIAL FALLA 1: Baja Presión Alta simulada (zona en ROJO). Calibre la Válvula Neumática.", 5.0f);
+                    break;
+
+                case TutorialStep.FaultPidSpread:
+                    BlowMolder?.RestoreOptimalPneumatics();
+                    FaultHighlighter?.ClearIncidentFlags();
+                    OvenSystem?.InjectPidMiscalibration(false);
+                    AudioManager?.PlayAlarm();
+                    TutorialManager.MarkStepFaultInjected();
+                    HudController?.ShowAlert("TUTORIAL FALLA 2: Descalibración PID simulada (zona en ROJO). Equilibre las 12 zonas en el Panel PID.", 5.0f);
+                    break;
+
+                case TutorialStep.FaultPidOverheat:
+                    BlowMolder?.RestoreOptimalPneumatics();
+                    FaultHighlighter?.ClearIncidentFlags();
+                    OvenSystem?.InjectPidMiscalibration(true);
+                    AudioManager?.PlayAlarm();
+                    TutorialManager.MarkStepFaultInjected();
+                    HudController?.ShowAlert("TUTORIAL FALLA 3: Sobrecalentamiento PID (>135 C) en ROJO. Baje la temperatura a 105-110 C.", 5.0f);
+                    break;
+
+                case TutorialStep.FaultUnderheatPearlescence:
+                    BlowMolder?.RestoreOptimalPneumatics();
+                    FaultHighlighter?.ClearIncidentFlags();
+                    OvenSystem?.InjectPidUnderheatFault();
+                    AudioManager?.PlayAlarm();
+                    TutorialManager.MarkStepFaultInjected();
+                    HudController?.ShowAlert("TUTORIAL FALLA 4: Subcalentamiento (<85 C) en ROJO. Suba el Panel PID a 105-110 C.", 5.0f);
+                    break;
+
+                case TutorialStep.FaultOvenJam:
+                    BlowMolder?.RestoreOptimalPneumatics();
+                    OvenSystem?.PrepareReadyForNormalShift();
+                    FaultHighlighter?.ClearIncidentFlags();
+                    OvenSystem?.TriggerJamOnSpindle(1);
+                    TutorialManager.MarkStepFaultInjected();
+                    HudController?.ShowAlert("TUTORIAL FALLA 5: Atasco en Horno (zona en ROJO). Retire la preforma quemada y descártela.", 5.0f);
+                    break;
+
+                case TutorialStep.FaultTransferAndHumanErrors:
+                    OvenSystem?.PrepareReadyForNormalShift();
+                    BlowMolder?.RestoreOptimalPneumatics();
+                    FaultHighlighter?.ClearIncidentFlags();
+                    AudioManager?.PlaySuccess();
+                    TutorialManager.MarkStepFaultInjected();
+                    HudController?.ShowAlert("TUTORIAL FINAL: Revise las causas de demora/errores humanos y haga clic en INICIAR JORNADA (Alt para cursor).", 6.0f);
+                    break;
+            }
+        }
+
+        private void HandleTutorialSkippedOrCompleted()
+        {
+            OvenSystem?.PrepareReadyForNormalShift();
+            BlowMolder?.RestoreOptimalPneumatics();
+            BlowMolder?.SetAutoModeSilently(true);
+            OperatorController?.EquipThermalGlovesIfNeeded();
+            FaultHighlighter?.ClearIncidentFlags();
+            ShiftClockManager?.ResetEventTimerForShiftStart();
+            AudioManager?.PlaySuccess();
+
+            if (OperatorController != null && !OperatorController.IsModalPaused)
+            {
+                OperatorController.SetCursorUnlocked(false);
+            }
+
+            HudController?.ShowAlert("JORNADA NORMAL INICIADA: Produzca bidones y corrija cualquier falla resaltada en ROJO.", 5.0f);
+        }
+
+        private void HandleShiftIncidentTriggered(string title, string alertMessage)
+        {
+            AudioManager?.PlayAlarm();
+            HudController?.ShowAlert(alertMessage, 6.5f);
         }
 
         private void HandleAudioMuteToggle()
@@ -698,6 +1281,7 @@ namespace LeBaoSimulator
         {
             OvenSystem?.RestoreOptimalThermalConditions();
             BlowMolder?.RestoreOptimalPneumatics();
+            FaultHighlighter?.ClearIncidentFlags();
             AudioManager?.PlaySuccess();
             HudController?.ShowAlert("Condiciones óptimas restauradas (PID 108 C | Baja 0.90 MPa | Alta 3.00 MPa).", 3.5f);
         }
@@ -768,7 +1352,7 @@ namespace LeBaoSimulator
                 if (z != null)
                 {
                     title = $"PID Zona {z.ZoneLetter} (PV: {z.ProcessValue:0.0} C | SV: {z.SetValue:0.0} C)";
-                    hint = "[Clic Izq/Der] Abrir Panel 2D de Configuración de Temperaturas (12 Zonas)";
+                    hint = "[E] Abrir Panel 2D de Configuración de Temperaturas (12 Zonas)";
                 }
             }
             else if (target.Type == InteractableType.PreformSpindle && OvenSystem != null)
@@ -776,24 +1360,44 @@ namespace LeBaoSimulator
                 title = OvenSystem.GetSpindleTooltip(target.ZoneIndex);
                 hint = OperatorController.CurrentHeldKind == HeldItemKind.ColdPreform
                     ? "[Clic Izq/Der] Cargar preforma recta | [R] Cargar torcida"
-                    : "[Clic Izq] Tomar con Mano Izq | [Clic Der] Tomar con Mano Der";
+                    : "[Clic Izq] Tomar con Brazo Izq | [Clic Der] Tomar con Brazo Der";
             }
             else if (target.Type == InteractableType.BlowStartButton)
             {
-                title = target.SubIndex == 0 ? "Botón Verde Izquierdo (Mano L)" : "Botón Verde Derecho (Mano R)";
-                hint = "Mantener Clic Izq en Izq + Clic Der en Der (o ambos clics frente al tablero)";
+                title = target.SubIndex == 0 ? "Botón Verde Izquierdo (Brazo L)" : "Botón Verde Derecho (Brazo R)";
+                hint = "[Mantener Clic Izq + Clic Der] Arranque bimanual con ambos brazos";
             }
             else if (target.Type == InteractableType.PressureGauge && BlowMolder != null)
             {
                 title = target.SubIndex == 0
                     ? $"Manómetro Baja Presión: {BlowMolder.LowPressureMpa:0.2} MPa (Óptimo 0.8-1.0)"
                     : $"Manómetro Alta Presión: {BlowMolder.HighPressureMpa:0.2} MPa (Óptimo 2.5-3.5)";
+                hint = "[E] Verificar lectura de presión neumática";
+            }
+            else if (target.Type == InteractableType.PressureRegulator)
+            {
+                hint = "[E] Verificar y calibrar presiones (LP 0.90 / HP 3.00 MPa)";
             }
             else if (target.Type == InteractableType.OvenKnob && OvenSystem != null)
             {
                 bool on = target.SubIndex == 1 ? OvenSystem.HeatersEnabled : OvenSystem.ConveyorEnabled;
                 string state = on ? "ENCENDIDO" : "APAGADO";
                 title = target.SubIndex == 1 ? $"Perilla 1 Calefactores IR [{state}]" : $"Perilla 2 Cadena Transportadora [{state}]";
+                hint = target.SubIndex == 1
+                    ? "[E] Encender / Apagar calefactores infrarrojos"
+                    : "[E] Encender / Apagar cadena transportadora";
+            }
+            else if (target.Type == InteractableType.EmergencyStopButton)
+            {
+                hint = "[E] Activar o liberar Parada de Emergencia (STOP)";
+            }
+            else if (target.Type == InteractableType.Bf541Key)
+            {
+                hint = "[E] Pulsar tecla del controlador BF541";
+            }
+            else if (target.Type == InteractableType.PpeGloveStation)
+            {
+                hint = "[E] o tecla [G] para equipar guantes térmicos EPP";
             }
         }
     }

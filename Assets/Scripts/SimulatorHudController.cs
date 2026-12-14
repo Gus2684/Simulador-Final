@@ -21,11 +21,21 @@ namespace LeBaoSimulator
         public TMP_Text TransferTimerText;
         public Image TransferTimerBar;
 
+        public GameObject ShiftClockPanel;
+        public TMP_Text ShiftClockTimeText;
+        public TMP_Text ShiftClockSubtitleText;
+
+        public GameObject TutorialActionsRow;
+        public Button NextTutorialStepButton;
+        public TMP_Text NextTutorialStepButtonText;
+        public Button SkipTutorialButton;
+
         public Image CrosshairImage;
         public Image LeftHandReticleBg;
         public TMP_Text LeftHandReticleText;
         public Image RightHandReticleBg;
         public TMP_Text RightHandReticleText;
+        public GameObject CenterKeyEBadge;
 
         public GameObject InteractionPromptPanel;
         public TMP_Text InteractionTitleText;
@@ -41,6 +51,10 @@ namespace LeBaoSimulator
         public TMP_Text DiagnosticTelemetryText;
         public Button DiagnosticContinueButton;
 
+        public Button FaultDropdownToggleButton;
+        public TMP_Text FaultDropdownToggleText;
+        public GameObject FaultDropdownContent;
+
         public Button FaultLowPressureButton;
         public Button FaultPidMismatchButton;
         public Button FaultOverheatButton;
@@ -53,44 +67,25 @@ namespace LeBaoSimulator
         public event Action OnFaultOverheatClicked;
         public event Action OnFaultJamClicked;
         public event Action OnFaultRestoreClicked;
+        public event Action OnSkipTutorialClicked;
+        public event Action OnNextTutorialStepClicked;
 
         private float alertHideTimer;
+        private bool isFaultDropdownOpen;
+
+        // Translucent light-blue PET bottle ("bidon") palette
+        private static readonly Color BidonPanelBg = new Color(0.26f, 0.72f, 0.96f, 0.28f);
+        private static readonly Color BidonPanelBorder = new Color(0.68f, 0.93f, 1.0f, 0.80f);
+        private static readonly Color BidonHeaderBg = new Color(0.30f, 0.76f, 0.98f, 0.44f);
+        private static readonly Color BidonButtonBg = new Color(0.36f, 0.80f, 0.99f, 0.36f);
+        private static readonly Color BidonButtonHighlight = new Color(0.52f, 0.89f, 1.0f, 0.56f);
+        private static readonly Color BidonButtonPressed = new Color(0.20f, 0.64f, 0.90f, 0.52f);
+        private static readonly Color BidonButtonBorder = new Color(0.74f, 0.95f, 1.0f, 0.76f);
 
         private void Start()
         {
-            if (DiagnosticContinueButton != null)
-            {
-                DiagnosticContinueButton.onClick.AddListener(() =>
-                {
-                    HideDiagnostic();
-                    OnDiagnosticClosed?.Invoke();
-                });
-            }
-
-            if (FaultLowPressureButton != null)
-            {
-                FaultLowPressureButton.onClick.AddListener(() => OnFaultLowPressureClicked?.Invoke());
-            }
-
-            if (FaultPidMismatchButton != null)
-            {
-                FaultPidMismatchButton.onClick.AddListener(() => OnFaultPidMismatchClicked?.Invoke());
-            }
-
-            if (FaultOverheatButton != null)
-            {
-                FaultOverheatButton.onClick.AddListener(() => OnFaultOverheatClicked?.Invoke());
-            }
-
-            if (FaultJamButton != null)
-            {
-                FaultJamButton.onClick.AddListener(() => OnFaultJamClicked?.Invoke());
-            }
-
-            if (FaultRestoreButton != null)
-            {
-                FaultRestoreButton.onClick.AddListener(() => OnFaultRestoreClicked?.Invoke());
-            }
+            EnsureRuntimeUiUpgrades();
+            BindAllButtons();
 
             if (AlertBannerPanel != null)
             {
@@ -106,6 +101,69 @@ namespace LeBaoSimulator
             {
                 TransferTimerPanel.SetActive(false);
             }
+
+            SetFaultDropdownOpen(false);
+        }
+
+        private void BindAllButtons()
+        {
+            if (DiagnosticContinueButton != null)
+            {
+                DiagnosticContinueButton.onClick.RemoveAllListeners();
+                DiagnosticContinueButton.onClick.AddListener(() =>
+                {
+                    HideDiagnostic();
+                    OnDiagnosticClosed?.Invoke();
+                });
+            }
+
+            if (FaultDropdownToggleButton != null)
+            {
+                FaultDropdownToggleButton.onClick.RemoveAllListeners();
+                FaultDropdownToggleButton.onClick.AddListener(() => SetFaultDropdownOpen(!isFaultDropdownOpen));
+            }
+
+            if (FaultLowPressureButton != null)
+            {
+                FaultLowPressureButton.onClick.RemoveAllListeners();
+                FaultLowPressureButton.onClick.AddListener(() => OnFaultLowPressureClicked?.Invoke());
+            }
+
+            if (FaultPidMismatchButton != null)
+            {
+                FaultPidMismatchButton.onClick.RemoveAllListeners();
+                FaultPidMismatchButton.onClick.AddListener(() => OnFaultPidMismatchClicked?.Invoke());
+            }
+
+            if (FaultOverheatButton != null)
+            {
+                FaultOverheatButton.onClick.RemoveAllListeners();
+                FaultOverheatButton.onClick.AddListener(() => OnFaultOverheatClicked?.Invoke());
+            }
+
+            if (FaultJamButton != null)
+            {
+                FaultJamButton.onClick.RemoveAllListeners();
+                FaultJamButton.onClick.AddListener(() => OnFaultJamClicked?.Invoke());
+            }
+
+            if (FaultRestoreButton != null)
+            {
+                FaultRestoreButton.onClick.RemoveAllListeners();
+                FaultRestoreButton.onClick.AddListener(() => OnFaultRestoreClicked?.Invoke());
+            }
+
+            if (SkipTutorialButton != null)
+            {
+                SkipTutorialButton.onClick.RemoveAllListeners();
+                SkipTutorialButton.onClick.AddListener(() => OnSkipTutorialClicked?.Invoke());
+            }
+
+            if (NextTutorialStepButton != null)
+            {
+                NextTutorialStepButton.onClick.RemoveAllListeners();
+                NextTutorialStepButton.onClick.AddListener(() => OnNextTutorialStepClicked?.Invoke());
+            }
         }
 
         private void Update()
@@ -120,20 +178,51 @@ namespace LeBaoSimulator
             }
         }
 
+        public void SetFaultDropdownOpen(bool open)
+        {
+            isFaultDropdownOpen = open;
+            if (FaultDropdownContent != null)
+            {
+                FaultDropdownContent.SetActive(open);
+            }
+
+            if (FaultDropdownToggleText != null)
+            {
+                FaultDropdownToggleText.text = open
+                    ? "▼  SIMULACION FALLAS (Alt / 1-4)"
+                    : "▲  SIMULACION FALLAS (Alt / 1-4)";
+            }
+        }
+
         public void RefreshHud(
             TutorialAndScoreManager tutorial,
             FirstPersonOperatorController player,
             IndustrialAudioManager audioManager,
+            ShiftClockAndEventsManager clockManager,
+            FaultZoneHighlighter faultHighlighter,
             string hoverTitle,
             string hoverHint)
         {
+            if (clockManager != null)
+            {
+                if (ShiftClockTimeText != null)
+                {
+                    ShiftClockTimeText.text = $"<color=#66EEFF><b>{clockManager.GetFormattedTime()}</b></color>  <size=68%><color=#AADDFF>(x{clockManager.GetSpeedMultiplier()})</color></size>";
+                }
+
+                if (ShiftClockSubtitleText != null)
+                {
+                    ShiftClockSubtitleText.text = $"DIA {clockManager.CurrentDay}  |  {clockManager.GetShiftPeriodLabel()}";
+                }
+            }
+
             if (tutorial != null)
             {
                 if (ModeBadgeText != null)
                 {
                     ModeBadgeText.text = tutorial.CurrentMode == SimulationMode.GuidedTutorial
                         ? "TUTORIAL GUIADO [F]"
-                        : "EVALUACION LIBRE [F]";
+                        : "JORNADA NORMAL [F]";
                 }
 
                 if (StepBadgeText != null)
@@ -148,7 +237,13 @@ namespace LeBaoSimulator
 
                 if (StepInstructionText != null)
                 {
-                    StepInstructionText.text = tutorial.GetCurrentStepInstruction();
+                    string instr = tutorial.GetCurrentStepInstruction();
+                    if (tutorial.CurrentMode == SimulationMode.FreeEvaluation && faultHighlighter != null && faultHighlighter.HasAnyActiveFault)
+                    {
+                        instr += $"\n\n<color=#FF5544><b>FALLA ACTIVA EN PLANTA:</b></color>\n<color=#FFCC88>{faultHighlighter.GetActiveFaultSummary()}</color>";
+                    }
+
+                    StepInstructionText.text = instr;
                 }
 
                 if (StepControlsText != null)
@@ -161,14 +256,35 @@ namespace LeBaoSimulator
                     StepProgressFill.fillAmount = tutorial.GetStepProgress01();
                 }
 
+                if (TutorialActionsRow != null)
+                {
+                    bool inTutorial = tutorial.CurrentMode == SimulationMode.GuidedTutorial;
+                    if (TutorialActionsRow.activeSelf != inTutorial)
+                    {
+                        TutorialActionsRow.SetActive(inTutorial);
+                    }
+
+                    if (inTutorial && NextTutorialStepButtonText != null)
+                    {
+                        NextTutorialStepButtonText.text = tutorial.CurrentStep == TutorialStep.FaultTransferAndHumanErrors
+                            ? "INICIAR JORNADA"
+                            : "SIGUIENTE PASO";
+                    }
+                }
+
                 if (ScoreSummaryText != null)
                 {
+                    string faultTag = faultHighlighter != null && faultHighlighter.HasAnyActiveFault
+                        ? $"  |  <color=#FF4433><b>FALLAS: {faultHighlighter.ActiveFaultCount}</b></color>"
+                        : "  |  <color=#44FF88><b>PLANTA OK</b></color>";
+
                     ScoreSummaryText.text =
-                        $"<b>PUNTAJE INDUSTRIAL</b>\n" +
-                        $"Seguridad: <color=#55EEFF><b>{tutorial.SafetyScore}</b></color>  |  " +
-                        $"Calidad: <color=#44FF88><b>{tutorial.QualityScore}</b></color>  |  " +
-                        $"Tiempo: <color=#FFCC44><b>{tutorial.TimeScore}</b></color>\n" +
-                        $"Bidones: <b>{tutorial.TotalBottlesProduced}</b> (Aptos: {tutorial.ApprovedBottlesCount} / Descarte: {tutorial.ScrapBottlesCount})";
+                        $"<b>PRODUCCION DE JORNADA</b>{faultTag}\n" +
+                        $"Bidones Hechos: <color=#44FF88><b>{tutorial.ApprovedBottlesCount}</b></color>   |   " +
+                        $"Bidones Fallidos: <color=#FF5544><b>{tutorial.ScrapBottlesCount}</b></color>   (Total: {tutorial.TotalBottlesProduced})\n" +
+                        $"Seg: <color=#55EEFF><b>{tutorial.SafetyScore}</b></color>  |  " +
+                        $"Cal: <color=#44FF88><b>{tutorial.QualityScore}</b></color>  |  " +
+                        $"Tiem: <color=#FFCC44><b>{tutorial.TimeScore}</b></color>";
                 }
             }
 
@@ -213,19 +329,31 @@ namespace LeBaoSimulator
 
                 if (ControlsFooterText != null)
                 {
+                    string crouchTag = player.IsCrouching ? " <color=#66EEFF><b>[AGACHADO]</b></color>" : string.Empty;
                     string cursorHint = player.IsCursorUnlocked
-                        ? "<color=#FFDD55><b>CURSOR LIBRE [Tab o ESC para volver]</b></color>"
-                        : "<b>WASD</b> Mover | <b>Clic Izq</b> Mano L | <b>Clic Der</b> Mano R | <b>G</b> Guantes | <b>M</b> Audio | <b>F</b> Modo | <b>Tab</b> Cursor";
+                        ? "<color=#FFDD55><b>CURSOR VISIBLE [Presione Alt para ocultar y volver]</b></color>"
+                        : $"<b>WASD</b> Mover | <b>Ctrl</b> Agacharse{crouchTag} | <b>E</b> Controles | <b>Clic Izq/Der</b> Brazos | <b>G</b> Guantes | <b>Alt</b> Cursor";
                     ControlsFooterText.text = cursorHint;
                 }
             }
 
             bool hasHover = !string.IsNullOrEmpty(hoverTitle);
+            bool hoveringMachineControl = hasHover
+                && player != null
+                && player.CurrentHoveredInteractable != null
+                && FirstPersonOperatorController.IsMachineControlInteractable(player.CurrentHoveredInteractable.Type);
+
+            if (CenterKeyEBadge != null && CenterKeyEBadge.activeSelf != hoveringMachineControl)
+            {
+                CenterKeyEBadge.SetActive(hoveringMachineControl);
+            }
+
             if (CrosshairImage != null)
             {
-                CrosshairImage.color = hasHover
-                    ? new Color(0.22f, 0.96f, 0.78f, 1f)
-                    : new Color(1f, 1f, 1f, 0.85f);
+                CrosshairImage.color = hoveringMachineControl
+                    ? new Color(1.0f, 0.84f, 0.20f, 1f)
+                    : (hasHover ? new Color(0.22f, 0.96f, 0.78f, 1f) : new Color(1f, 1f, 1f, 0.85f));
+                CrosshairImage.rectTransform.localScale = hasHover ? Vector3.one * 1.35f : Vector3.one;
             }
 
             if (InteractionPromptPanel != null)
@@ -245,6 +373,471 @@ namespace LeBaoSimulator
                     InteractionHintText.text = hoverHint;
                 }
             }
+        }
+
+        private void EnsureRuntimeUiUpgrades()
+        {
+            TMP_FontAsset font = ResolveUiFont();
+
+            if (ScoreSummaryText != null)
+            {
+                ScoreSummaryText.enableAutoSizing = true;
+                ScoreSummaryText.fontSizeMin = 13f;
+                ScoreSummaryText.fontSizeMax = 18f;
+            }
+
+            if (StepInstructionText != null)
+            {
+                StepInstructionText.enableAutoSizing = true;
+                StepInstructionText.fontSizeMin = 13f;
+                StepInstructionText.fontSizeMax = 19f;
+            }
+
+            UpgradeFaultMenuToBidonDropdown(font);
+            EnsureShiftClockPanel(font);
+            EnsureTutorialButtons(font);
+            EnsureCenterKeyEBadge(font);
+            RepositionAlertBannerIfOverlapping();
+        }
+
+        private void EnsureCenterKeyEBadge(TMP_FontAsset font)
+        {
+            if (CenterKeyEBadge != null || CrosshairImage == null || CrosshairImage.transform.parent == null)
+            {
+                return;
+            }
+
+            GameObject badge = new GameObject("CenterKeyEBadge");
+            badge.transform.SetParent(CrosshairImage.transform.parent, false);
+            RectTransform rt = badge.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, -34f);
+            rt.sizeDelta = new Vector2(44f, 30f);
+
+            Image bg = badge.AddComponent<Image>();
+            bg.color = new Color(0.95f, 0.72f, 0.12f, 0.95f);
+            Outline o = badge.AddComponent<Outline>();
+            o.effectColor = new Color(0.08f, 0.12f, 0.18f, 0.95f);
+            o.effectDistance = new Vector2(1.5f, -1.5f);
+
+            TMP_Text txt = CreateRuntimeText(badge.transform, "KeyLabel", font, 18f, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Color.black, true);
+            txt.text = "[E]";
+
+            badge.SetActive(false);
+            CenterKeyEBadge = badge;
+        }
+
+        private void UpgradeFaultMenuToBidonDropdown(TMP_FontAsset font)
+        {
+            if (FaultDropdownToggleButton == null && FaultLowPressureButton != null)
+            {
+                Transform oldPanelTf = FaultLowPressureButton.transform.parent;
+                if (oldPanelTf != null)
+                {
+                    // Create toggle button aligned with bottom footer
+                    GameObject toggleObj = CreateRuntimeBorderedPanel(
+                        transform,
+                        "FaultDropdownToggleButton",
+                        new Vector2(0.015f, 0.015f),
+                        new Vector2(0.245f, 0.068f),
+                        BidonHeaderBg,
+                        BidonButtonBorder);
+                    FaultDropdownToggleButton = toggleObj.AddComponent<Button>();
+                    ApplyBidonButtonColors(FaultDropdownToggleButton, BidonHeaderBg);
+
+                    FaultDropdownToggleText = CreateRuntimeText(
+                        toggleObj.transform,
+                        "ToggleLabel",
+                        font,
+                        16f,
+                        TextAlignmentOptions.Center,
+                        new Vector2(0.04f, 0.05f),
+                        new Vector2(0.96f, 0.95f),
+                        Color.white,
+                        true);
+                    AddReadableShadow(FaultDropdownToggleText.gameObject);
+
+                    // Reposition existing fault panel right above toggle button as collapsible dropdown content
+                    RectTransform panelRt = oldPanelTf.GetComponent<RectTransform>();
+                    if (panelRt != null)
+                    {
+                        panelRt.anchorMin = new Vector2(0.015f, 0.072f);
+                        panelRt.anchorMax = new Vector2(0.245f, 0.360f);
+                        panelRt.offsetMin = Vector2.zero;
+                        panelRt.offsetMax = Vector2.zero;
+                    }
+
+                    // Hide old static header text inside FaultSimulationPanel
+                    Transform oldHeader = oldPanelTf.Find("FaultHeader");
+                    if (oldHeader != null)
+                    {
+                        oldHeader.gameObject.SetActive(false);
+                    }
+
+                    FaultDropdownContent = oldPanelTf.gameObject;
+
+                    // Re-anchor the 5 buttons evenly to fill the dropdown panel cleanly
+                    Button[] orderedButtons =
+                    {
+                        FaultLowPressureButton,
+                        FaultPidMismatchButton,
+                        FaultOverheatButton,
+                        FaultJamButton,
+                        FaultRestoreButton
+                    };
+
+                    for (int i = 0; i < orderedButtons.Length; i++)
+                    {
+                        if (orderedButtons[i] == null)
+                        {
+                            continue;
+                        }
+
+                        RectTransform bRt = orderedButtons[i].GetComponent<RectTransform>();
+                        if (bRt != null)
+                        {
+                            float yMax = 0.97f - i * 0.19f;
+                            float yMin = yMax - 0.165f;
+                            bRt.anchorMin = new Vector2(0.04f, yMin);
+                            bRt.anchorMax = new Vector2(0.96f, yMax);
+                            bRt.offsetMin = Vector2.zero;
+                            bRt.offsetMax = Vector2.zero;
+                        }
+                    }
+                }
+            }
+
+            // Always enforce the translucent light-blue "bidon" theme on container, toggle, and all 5 buttons
+            if (FaultDropdownContent != null)
+            {
+                Image panelImg = FaultDropdownContent.GetComponent<Image>();
+                if (panelImg != null)
+                {
+                    panelImg.color = BidonPanelBg;
+                }
+
+                Outline panelOutline = FaultDropdownContent.GetComponent<Outline>();
+                if (panelOutline != null)
+                {
+                    panelOutline.effectColor = BidonPanelBorder;
+                }
+            }
+
+            StyleAsBidonButton(FaultDropdownToggleButton, BidonHeaderBg);
+            StyleAsBidonButton(FaultLowPressureButton, BidonButtonBg);
+            StyleAsBidonButton(FaultPidMismatchButton, BidonButtonBg);
+            StyleAsBidonButton(FaultOverheatButton, BidonButtonBg);
+            StyleAsBidonButton(FaultJamButton, BidonButtonBg);
+            StyleAsBidonButton(FaultRestoreButton, BidonButtonBg);
+        }
+
+        private void EnsureShiftClockPanel(TMP_FontAsset font)
+        {
+            if (ShiftClockPanel != null)
+            {
+                return;
+            }
+
+            ShiftClockPanel = CreateRuntimeBorderedPanel(
+                transform,
+                "ShiftClockPanel",
+                new Vector2(0.382f, 0.892f),
+                new Vector2(0.688f, 0.982f),
+                new Color(0.05f, 0.09f, 0.15f, 0.92f),
+                new Color(0.32f, 0.82f, 0.98f, 0.78f));
+
+            ShiftClockTimeText = CreateRuntimeText(
+                ShiftClockPanel.transform,
+                "ClockTimeText",
+                font,
+                28f,
+                TextAlignmentOptions.Center,
+                new Vector2(0.04f, 0.36f),
+                new Vector2(0.96f, 0.96f),
+                Color.white,
+                true);
+
+            ShiftClockSubtitleText = CreateRuntimeText(
+                ShiftClockPanel.transform,
+                "ClockSubtitleText",
+                font,
+                14f,
+                TextAlignmentOptions.Center,
+                new Vector2(0.04f, 0.04f),
+                new Vector2(0.96f, 0.38f),
+                new Color(0.75f, 0.90f, 1f, 0.95f),
+                true);
+        }
+
+        private void EnsureTutorialButtons(TMP_FontAsset font)
+        {
+            if (SkipTutorialButton != null || StepInstructionText == null)
+            {
+                return;
+            }
+
+            Transform tutPanel = StepTitleText != null ? StepTitleText.transform.parent : null;
+            if (tutPanel == null)
+            {
+                return;
+            }
+
+            // Expand RightTutorialPanel slightly downward to comfortably hold instructions + action buttons
+            RectTransform tutRt = tutPanel.GetComponent<RectTransform>();
+            if (tutRt != null)
+            {
+                tutRt.anchorMin = new Vector2(0.705f, 0.405f);
+                tutRt.anchorMax = new Vector2(0.985f, 0.982f);
+                tutRt.offsetMin = Vector2.zero;
+                tutRt.offsetMax = Vector2.zero;
+            }
+
+            Transform instrBox = tutPanel.Find("InstructionBox");
+            if (instrBox != null)
+            {
+                RectTransform ibRt = instrBox.GetComponent<RectTransform>();
+                if (ibRt != null)
+                {
+                    ibRt.anchorMin = new Vector2(0.03f, 0.31f);
+                    ibRt.anchorMax = new Vector2(0.97f, 0.67f);
+                }
+            }
+
+            Transform progBg = tutPanel.Find("ProgressBg");
+            if (progBg != null)
+            {
+                RectTransform pRt = progBg.GetComponent<RectTransform>();
+                if (pRt != null)
+                {
+                    pRt.anchorMin = new Vector2(0.04f, 0.255f);
+                    pRt.anchorMax = new Vector2(0.96f, 0.292f);
+                }
+            }
+
+            Transform keysBox = tutPanel.Find("KeysHintBox");
+            if (keysBox != null)
+            {
+                RectTransform kRt = keysBox.GetComponent<RectTransform>();
+                if (kRt != null)
+                {
+                    kRt.anchorMin = new Vector2(0.03f, 0.135f);
+                    kRt.anchorMax = new Vector2(0.97f, 0.238f);
+                }
+            }
+
+            GameObject rowObj = new GameObject("TutorialActionsRow");
+            rowObj.transform.SetParent(tutPanel, false);
+            RectTransform rowRt = rowObj.AddComponent<RectTransform>();
+            rowRt.anchorMin = new Vector2(0.03f, 0.025f);
+            rowRt.anchorMax = new Vector2(0.97f, 0.118f);
+            rowRt.offsetMin = Vector2.zero;
+            rowRt.offsetMax = Vector2.zero;
+            TutorialActionsRow = rowObj;
+
+            NextTutorialStepButton = CreateRuntimeButton(
+                rowObj.transform,
+                "BtnNextTutorialStep",
+                "SIGUIENTE PASO",
+                font,
+                15f,
+                new Vector2(0.0f, 0.0f),
+                new Vector2(0.485f, 1.0f),
+                new Color(0.14f, 0.50f, 0.34f, 0.94f),
+                out NextTutorialStepButtonText);
+
+            SkipTutorialButton = CreateRuntimeButton(
+                rowObj.transform,
+                "BtnSkipTutorial",
+                "SALTAR TUTORIAL",
+                font,
+                15f,
+                new Vector2(0.515f, 0.0f),
+                new Vector2(1.0f, 1.0f),
+                new Color(0.68f, 0.22f, 0.18f, 0.94f),
+                out _);
+        }
+
+        private void RepositionAlertBannerIfOverlapping()
+        {
+            if (AlertBannerPanel == null)
+            {
+                return;
+            }
+
+            RectTransform rt = AlertBannerPanel.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = new Vector2(0.382f, 0.782f);
+                rt.anchorMax = new Vector2(0.688f, 0.882f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+            }
+        }
+
+        private static void StyleAsBidonButton(Button btn, Color baseColor)
+        {
+            if (btn == null)
+            {
+                return;
+            }
+
+            Image img = btn.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = baseColor;
+            }
+
+            Outline outline = btn.GetComponent<Outline>();
+            if (outline == null)
+            {
+                outline = btn.gameObject.AddComponent<Outline>();
+            }
+
+            outline.effectColor = BidonButtonBorder;
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            ApplyBidonButtonColors(btn, baseColor);
+
+            TMP_Text txt = btn.GetComponentInChildren<TMP_Text>(true);
+            if (txt != null)
+            {
+                txt.color = Color.white;
+                AddReadableShadow(txt.gameObject);
+            }
+        }
+
+        private static void ApplyBidonButtonColors(Button btn, Color baseColor)
+        {
+            if (btn == null)
+            {
+                return;
+            }
+
+            ColorBlock cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
+            cb.pressedColor = new Color(0.78f, 0.88f, 0.96f, 1f);
+            cb.selectedColor = Color.white;
+            cb.colorMultiplier = 1f;
+            btn.colors = cb;
+
+            Image img = btn.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = baseColor;
+            }
+        }
+
+        private static void AddReadableShadow(GameObject obj)
+        {
+            if (obj == null || obj.GetComponent<Shadow>() != null)
+            {
+                return;
+            }
+
+            Shadow shadow = obj.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0.02f, 0.12f, 0.22f, 0.85f);
+            shadow.effectDistance = new Vector2(1.2f, -1.2f);
+        }
+
+        private TMP_FontAsset ResolveUiFont()
+        {
+            if (ScoreSummaryText != null && ScoreSummaryText.font != null)
+            {
+                return ScoreSummaryText.font;
+            }
+
+            if (StepTitleText != null && StepTitleText.font != null)
+            {
+                return StepTitleText.font;
+            }
+
+            return TMP_Settings.defaultFontAsset;
+        }
+
+        private static GameObject CreateRuntimeBorderedPanel(
+            Transform parent,
+            string name,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Color fillColor,
+            Color borderColor)
+        {
+            GameObject obj = new GameObject(name);
+            obj.transform.SetParent(parent, false);
+            Image img = obj.AddComponent<Image>();
+            img.color = fillColor;
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            Outline outline = obj.AddComponent<Outline>();
+            outline.effectColor = borderColor;
+            outline.effectDistance = new Vector2(2f, -2f);
+            return obj;
+        }
+
+        private static TMP_Text CreateRuntimeText(
+            Transform parent,
+            string name,
+            TMP_FontAsset font,
+            float fontSize,
+            TextAlignmentOptions alignment,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Color color,
+            bool bold)
+        {
+            GameObject obj = new GameObject(name);
+            obj.transform.SetParent(parent, false);
+            TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
+            if (font != null)
+            {
+                tmp.font = font;
+            }
+
+            tmp.fontSize = fontSize;
+            tmp.alignment = alignment;
+            tmp.color = color;
+            tmp.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+            tmp.textWrappingMode = TextWrappingModes.Normal;
+            tmp.extraPadding = true;
+
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            return tmp;
+        }
+
+        private static Button CreateRuntimeButton(
+            Transform parent,
+            string name,
+            string label,
+            TMP_FontAsset font,
+            float fontSize,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Color bgColor,
+            out TMP_Text labelTxt)
+        {
+            GameObject btnObj = CreateRuntimeBorderedPanel(parent, name, anchorMin, anchorMax, bgColor, new Color(1f, 1f, 1f, 0.45f));
+            Button btn = btnObj.AddComponent<Button>();
+            ColorBlock colors = btn.colors;
+            colors.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
+            colors.pressedColor = new Color(0.80f, 0.80f, 0.80f, 1f);
+            btn.colors = colors;
+
+            labelTxt = CreateRuntimeText(btnObj.transform, "Text", font, fontSize, TextAlignmentOptions.Center, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.95f), Color.white, true);
+            labelTxt.enableAutoSizing = true;
+            labelTxt.fontSizeMin = 12f;
+            labelTxt.fontSizeMax = fontSize;
+            labelTxt.text = label;
+            return btn;
         }
 
         private void UpdateReticleHandIndicators(FirstPersonOperatorController player)
@@ -336,7 +929,7 @@ namespace LeBaoSimulator
                     $"Cuello: <b>{result.NeckTemp:0.0} C</b>  |  Cuerpo: <b>{result.BodyTemp:0.0} C</b>  |  Base: <b>{result.BaseTemp:0.0} C</b>\n" +
                     $"Diferencia PID Sup/Inf: <b>{result.PidZoneSpread:0.1} C</b>  |  Traspaso: <b>{result.TransferSeconds:0.1} s</b>\n" +
                     $"Presión Baja: <b>{result.LowPressureMpa:0.2} MPa</b>  |  Alta: <b>{result.HighPressureMpa:0.2} MPa</b>  |  EPP: <b>{eppTxt}</b>\n" +
-                    $"Puntaje Acumulado -> Seguridad: <b>{tutorial.SafetyScore}</b> | Calidad: <b>{tutorial.QualityScore}</b> | Tiempo: <b>{tutorial.TimeScore}</b>";
+                    $"Jornada -> Hechos: <b>{tutorial.ApprovedBottlesCount}</b> | Fallidos: <b>{tutorial.ScrapBottlesCount}</b> | Calidad: <b>{tutorial.QualityScore}</b>";
             }
 
             DiagnosticModalPanel.SetActive(true);

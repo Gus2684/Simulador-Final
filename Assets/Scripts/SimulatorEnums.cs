@@ -16,7 +16,28 @@ namespace LeBaoSimulator
         WaitThermalAndLoad = 3,
         ThermalTransfer = 4,
         BimanualCycle = 5,
-        InspectAndClassify = 6
+        InspectAndClassify = 6,
+        FaultLowPressure = 7,
+        FaultPidSpread = 8,
+        FaultPidOverheat = 9,
+        FaultUnderheatPearlescence = 10,
+        FaultOvenJam = 11,
+        FaultTransferAndHumanErrors = 12
+    }
+
+    public enum ActiveFaultKind
+    {
+        LowPressure,
+        EmergencyStop,
+        Bf541ManualMode,
+        PidOverheat,
+        PidUnderheat,
+        PidSpread,
+        OvenJam,
+        OvenHeatersOff,
+        OvenConveyorOff,
+        MissingGloves,
+        TransferDelay
     }
 
     public enum BottleDefectType
@@ -45,21 +66,21 @@ namespace LeBaoSimulator
 
     public enum InteractableType
     {
-        PidButton,
-        PidPanel,
-        OvenKnob,
-        PreformSpindle,
-        ColdPreformBin,
-        MoldStation,
-        BlowStartButton,
-        EmergencyStopButton,
-        Bf541Key,
-        PressureGauge,
-        PressureRegulator,
-        ClassificationApprovedBin,
-        ClassificationScrapBin,
-        BlownBottle,
-        PpeGloveStation
+        PidButton = 0,
+        OvenKnob = 1,
+        PreformSpindle = 2,
+        ColdPreformBin = 3,
+        MoldStation = 4,
+        BlowStartButton = 5,
+        EmergencyStopButton = 6,
+        Bf541Key = 7,
+        PressureGauge = 8,
+        PressureRegulator = 9,
+        ClassificationApprovedBin = 10,
+        ClassificationScrapBin = 11,
+        BlownBottle = 12,
+        PidPanel = 13,
+        PpeGloveStation = 14
     }
 
     public enum HeldItemKind
