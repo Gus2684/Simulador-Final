@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace LeBaoSimulator
@@ -21,10 +22,20 @@ namespace LeBaoSimulator
         public Transform OvenPidPanelTarget;
         public Transform ApprovedBinDropPoint;
         public Transform ScrapBinDropPoint;
+        public Transform CooledPreformDropPoint;
+
+        private const int MaxVisibleBottlesPerStation = 9;
+        private const int MaxVisibleCooledPreforms = 12;
 
         private int approvedVisualCount;
         private int scrapVisualCount;
+        private int cooledPreformCount;
+        private int discardedPreformCount;
         private bool nextPidFaultIsOverheat;
+
+        private readonly Queue<GameObject> approvedBinVisuals = new Queue<GameObject>();
+        private readonly Queue<GameObject> scrapBinVisuals = new Queue<GameObject>();
+        private readonly Queue<GameObject> cooledPreformVisuals = new Queue<GameObject>();
 
         private void Awake()
         {
@@ -128,7 +139,6 @@ namespace LeBaoSimulator
                 }
             }
 
-            // Ensure all 12 PID zone housings have tight, accurately centered colliders for [E]
             for (int i = 0; i < 12; i++)
             {
                 char letter = (char)('A' + i);
@@ -151,7 +161,6 @@ namespace LeBaoSimulator
                 }
             }
 
-            // Improve collider ergonomics on small frequently-used controls
             if (OvenSystem != null)
             {
                 if (OvenSystem.Knob1Pivot != null)
@@ -222,6 +231,106 @@ namespace LeBaoSimulator
                     PpeStationTarget = CreateRuntimePpeStation(font);
                 }
             }
+
+            if (CooledPreformDropPoint == null)
+            {
+                GameObject existingCooled = GameObject.Find("Estacion_Preformas_Enfriadas");
+                if (existingCooled != null)
+                {
+                    Transform existingDrop = existingCooled.transform.Find("CooledPreformDropPoint");
+                    CooledPreformDropPoint = existingDrop != null ? existingDrop : existingCooled.transform;
+                }
+                else
+                {
+                    CooledPreformDropPoint = CreateRuntimeCooledPreformStation(font);
+                }
+            }
+        }
+
+        private Transform CreateRuntimeCooledPreformStation(TMPro.TMP_FontAsset font)
+        {
+            GameObject station = new GameObject("Estacion_Preformas_Enfriadas");
+            station.transform.position = new Vector3(2.10f, 0f, 1.68f);
+
+            GameObject mesa = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mesa.name = "Mesa";
+            mesa.transform.SetParent(station.transform, false);
+            mesa.transform.localPosition = new Vector3(0f, 0.38f, 0f);
+            mesa.transform.localScale = new Vector3(0.76f, 0.76f, 0.64f);
+            Destroy(mesa.GetComponent<Collider>());
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material coolMat = new Material(shader);
+            Color tealCol = new Color(0.11f, 0.39f, 0.52f, 1f);
+            if (coolMat.HasProperty("_BaseColor"))
+            {
+                coolMat.SetColor("_BaseColor", tealCol);
+            }
+
+            if (coolMat.HasProperty("_Color"))
+            {
+                coolMat.SetColor("_Color", tealCol);
+            }
+
+            mesa.GetComponent<Renderer>().sharedMaterial = coolMat;
+
+            BoxCollider col = station.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 0.48f, 0f);
+            col.size = new Vector3(0.76f, 1.02f, 0.64f);
+
+            SimulatorInteractable inter = station.AddComponent<SimulatorInteractable>();
+            inter.Type = InteractableType.CooledPreformBin;
+            inter.DisplayName = "Bandeja de Preformas Enfriadas";
+            inter.ActionHint = "[Clic Izq/Der] Depositar preforma enfriada o retirada del molde";
+
+            GameObject dropObj = new GameObject("CooledPreformDropPoint");
+            dropObj.transform.SetParent(station.transform, false);
+            dropObj.transform.localPosition = new Vector3(0f, 0.78f, 0f);
+
+            GameObject labelCanvasObj = new GameObject("WorldLabel");
+            labelCanvasObj.transform.SetParent(station.transform, false);
+            labelCanvasObj.transform.localPosition = new Vector3(0f, 1.02f, 0.28f);
+            labelCanvasObj.transform.rotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
+            labelCanvasObj.transform.localScale = Vector3.one * 0.0012f;
+
+            Canvas c = labelCanvasObj.AddComponent<Canvas>();
+            c.renderMode = RenderMode.WorldSpace;
+            RectTransform rt = labelCanvasObj.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(640f, 235f);
+
+            GameObject bgObj = new GameObject("Bg");
+            bgObj.transform.SetParent(labelCanvasObj.transform, false);
+            UnityEngine.UI.Image bgImg = bgObj.AddComponent<UnityEngine.UI.Image>();
+            bgImg.color = new Color(0.05f, 0.22f, 0.32f, 0.96f);
+            RectTransform bgRt = bgObj.GetComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+
+            GameObject txtObj = new GameObject("Label");
+            txtObj.transform.SetParent(bgObj.transform, false);
+            TMPro.TextMeshProUGUI tmp = txtObj.AddComponent<TMPro.TextMeshProUGUI>();
+            if (font != null)
+            {
+                tmp.font = font;
+            }
+
+            tmp.fontSize = 44f;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 22f;
+            tmp.fontSizeMax = 48f;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            tmp.fontStyle = TMPro.FontStyles.Bold;
+            tmp.text = "PREFORMAS ENFRIADAS\n[Clic] Depositar";
+            RectTransform txtRt = txtObj.GetComponent<RectTransform>();
+            txtRt.anchorMin = new Vector2(0.05f, 0.05f);
+            txtRt.anchorMax = new Vector2(0.95f, 0.95f);
+            txtRt.offsetMin = Vector2.zero;
+            txtRt.offsetMax = Vector2.zero;
+
+            return dropObj.transform;
         }
 
         private Transform CreateRuntimePpeStation(TMPro.TMP_FontAsset font)
@@ -837,6 +946,10 @@ namespace LeBaoSimulator
                 case InteractableType.ClassificationScrapBin:
                     HandleClassifyBottle(false);
                     break;
+
+                case InteractableType.CooledPreformBin:
+                    HandleCooledPreformBinInteract();
+                    break;
             }
         }
 
@@ -957,6 +1070,38 @@ namespace LeBaoSimulator
                 return;
             }
 
+            if (BlowMolder.HasLoadedPreform && !BlowMolder.HasFinishedBottle && OperatorController.CurrentHeldKind == HeldItemKind.None)
+            {
+                bool hasPlantFault = FaultHighlighter != null && FaultHighlighter.HasAnyActiveFault;
+                if (BlowMolder.CanExtractLoadedPreform(hasPlantFault, out string blockReason))
+                {
+                    PreformThermalData extracted = BlowMolder.ExtractLoadedPreform();
+                    if (extracted != null)
+                    {
+                        if (extracted.AverageTemp >= 55f && !OperatorController.ThermalGlovesEquipped)
+                        {
+                            extracted.HandledWithoutGloves = true;
+                            TutorialManager?.ApplySafetyPenalty(25);
+                            AudioManager?.PlayAlarm();
+                            OperatorController.TriggerCameraShake(0.35f);
+                            HudController?.ShowAlert("ALERTA DE QUEMADURA: Retiró una preforma caliente del molde SIN GUANTES (-25 pts). Presione [G].", 5.0f);
+                        }
+                        else
+                        {
+                            AudioManager?.PlayClick();
+                            HudController?.ShowAlert($"Preforma retirada del molde ({blockReason}). Deposítela en PREFORMAS ENFRIADAS.", 4.5f);
+                        }
+
+                        OperatorController.HoldHotPreform(extracted, handSide);
+                    }
+
+                    return;
+                }
+
+                HudController?.ShowAlert("El molde ya contiene una preforma lista. Inicie el ciclo bimanual L+R (o retírela si ocurre una falla o se enfría).", 3.5f);
+                return;
+            }
+
             if (OperatorController.CurrentHeldKind == HeldItemKind.HotPreform || OperatorController.CurrentHeldKind == HeldItemKind.ColdPreform)
             {
                 PreformThermalData data = OperatorController.HeldPreformData;
@@ -964,7 +1109,6 @@ namespace LeBaoSimulator
                 {
                     AudioManager?.PlaySwitch();
                     OperatorController.ReleaseHeldPreform();
-                    OvenSystem?.ReplenishEmptySpindles();
                     HudController?.ShowAlert($"Preforma colocada en molde ({data.TransferElapsedSeconds:0.1}s, {data.AverageTemp:0.0} C). Inicie ciclo bimanual L+R.", 3.5f);
                 }
             }
@@ -972,6 +1116,90 @@ namespace LeBaoSimulator
             {
                 HudController?.ShowAlert("Tome primero una preforma caliente del horno LeBao para cargarla en el molde.", 3.0f);
             }
+        }
+
+        private void HandleCooledPreformBinInteract()
+        {
+            if (OperatorController.CurrentHeldKind != HeldItemKind.HotPreform && OperatorController.CurrentHeldKind != HeldItemKind.ColdPreform)
+            {
+                HudController?.ShowAlert("Sostenga una preforma enfriada o retirada del molde para depositarla aquí.", 2.8f);
+                return;
+            }
+
+            PreformThermalData data = OperatorController.HeldPreformData;
+            if (data != null && data.IsBurned)
+            {
+                HudController?.ShowAlert("Esta preforma está quemada por atasco: descártela en la estación DESCARTE (roja).", 3.5f);
+                return;
+            }
+
+            OperatorController.ReleaseHeldPreform();
+            SpawnCooledPreformVisualInBin();
+            AudioManager?.PlaySuccess();
+            HudController?.ShowAlert($"Preforma enfriada depositada para reproceso (Total en bandeja: {cooledPreformCount}).", 3.2f);
+        }
+
+        private void SpawnCooledPreformVisualInBin()
+        {
+            int idx = cooledPreformCount++;
+            if (CooledPreformDropPoint == null)
+            {
+                return;
+            }
+
+            while (cooledPreformVisuals.Count >= MaxVisibleCooledPreforms)
+            {
+                GameObject oldest = cooledPreformVisuals.Dequeue();
+                if (oldest != null)
+                {
+                    Destroy(oldest);
+                }
+            }
+
+            GameObject preformObj = CreateDisplayPreformVisual(CooledPreformDropPoint);
+            int slot = idx % MaxVisibleCooledPreforms;
+            int col = slot % 4;
+            int row = (slot / 4) % 3;
+            preformObj.transform.localPosition = new Vector3((col - 1.5f) * 0.15f, 0.07f, (row - 1f) * 0.15f);
+            preformObj.transform.localRotation = Quaternion.Euler(90f, (idx * 29f) % 360f, 0f);
+            preformObj.transform.localScale = Vector3.one * 0.85f;
+            cooledPreformVisuals.Enqueue(preformObj);
+        }
+
+        private GameObject CreateDisplayPreformVisual(Transform parentAnchor)
+        {
+            GameObject preformObj;
+            GameObject template = OperatorController != null ? OperatorController.HeldPreformTemplate : null;
+            if (template == null && BlowMolder != null)
+            {
+                template = BlowMolder.SamplePreformReference;
+            }
+
+            if (template != null)
+            {
+                preformObj = Instantiate(template, parentAnchor);
+                preformObj.SetActive(true);
+                Collider[] cols = preformObj.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    Destroy(cols[i]);
+                }
+
+                SimulatorInteractable[] ints = preformObj.GetComponentsInChildren<SimulatorInteractable>(true);
+                for (int i = 0; i < ints.Length; i++)
+                {
+                    Destroy(ints[i]);
+                }
+            }
+            else
+            {
+                preformObj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                Destroy(preformObj.GetComponent<Collider>());
+                preformObj.transform.SetParent(parentAnchor, false);
+                preformObj.transform.localScale = new Vector3(0.05f, 0.11f, 0.05f);
+            }
+
+            return preformObj;
         }
 
         private void HandleTakeFinishedBottle(HandSide handSide)
@@ -995,16 +1223,30 @@ namespace LeBaoSimulator
 
         private void HandleClassifyBottle(bool classifyAsApproved)
         {
-            if (OperatorController.CurrentHeldKind == HeldItemKind.HotPreform && OperatorController.HeldPreformData != null && OperatorController.HeldPreformData.IsBurned)
+            if (!classifyAsApproved && (OperatorController.CurrentHeldKind == HeldItemKind.HotPreform || OperatorController.CurrentHeldKind == HeldItemKind.ColdPreform))
             {
-                if (!classifyAsApproved)
+                bool wasBurned = OperatorController.HeldPreformData != null && OperatorController.HeldPreformData.IsBurned;
+                OperatorController.ClearHeldItem();
+                discardedPreformCount++;
+
+                if (ScrapBinDropPoint != null)
                 {
-                    AudioManager?.PlaySuccess();
-                    OperatorController.ClearHeldItem();
-                    TutorialManager?.RegisterBurnedScrapUnit();
-                    HudController?.ShowAlert("Preforma quemada descartada correctamente.", 3.0f);
-                    return;
+                    GameObject scrapPreform = CreateDisplayPreformVisual(ScrapBinDropPoint);
+                    PlaceVisualInStationQueue(scrapPreform, false, true);
                 }
+
+                AudioManager?.PlaySuccess();
+                if (wasBurned)
+                {
+                    TutorialManager?.RegisterBurnedScrapUnit();
+                    HudController?.ShowAlert($"Preforma quemada descartada correctamente (Total descartes: {scrapVisualCount}).", 3.0f);
+                }
+                else
+                {
+                    HudController?.ShowAlert($"Preforma desechada en DESCARTE sin límite de espacio (Total descartes: {scrapVisualCount}).", 3.0f);
+                }
+
+                return;
             }
 
             if (OperatorController.CurrentHeldKind != HeldItemKind.FinishedBottle)
@@ -1019,7 +1261,7 @@ namespace LeBaoSimulator
                 return;
             }
 
-            PlaceClassifiedBottleInStation(bottleObj, classifyAsApproved);
+            PlaceVisualInStationQueue(bottleObj, classifyAsApproved, false);
             TutorialManager?.NotifyBottleClassified(result, classifyAsApproved);
 
             if (result.IsApproved == classifyAsApproved)
@@ -1035,27 +1277,49 @@ namespace LeBaoSimulator
             HudController?.ShowDiagnostic(result, classifyAsApproved, TutorialManager);
         }
 
-        private void PlaceClassifiedBottleInStation(GameObject bottleObj, bool approved)
+        private void PlaceVisualInStationQueue(GameObject itemObj, bool approved, bool isPreform)
         {
-            if (bottleObj == null)
+            if (itemObj == null)
             {
                 return;
             }
 
             Transform anchor = approved ? ApprovedBinDropPoint : ScrapBinDropPoint;
+            Queue<GameObject> queue = approved ? approvedBinVisuals : scrapBinVisuals;
             int idx = approved ? approvedVisualCount++ : scrapVisualCount++;
             if (anchor == null)
             {
-                Destroy(bottleObj);
+                Destroy(itemObj);
                 return;
             }
 
-            bottleObj.transform.SetParent(anchor, false);
-            int col = idx % 3;
-            int row = (idx / 3) % 3;
-            bottleObj.transform.localPosition = new Vector3((col - 1) * 0.28f, 0.25f, (row - 1) * 0.28f);
-            bottleObj.transform.localRotation = Quaternion.identity;
-            bottleObj.transform.localScale = Vector3.one * 0.65f;
+            while (queue.Count >= MaxVisibleBottlesPerStation)
+            {
+                GameObject oldest = queue.Dequeue();
+                if (oldest != null)
+                {
+                    Destroy(oldest);
+                }
+            }
+
+            itemObj.transform.SetParent(anchor, false);
+            int slot = idx % MaxVisibleBottlesPerStation;
+            int col = slot % 3;
+            int row = (slot / 3) % 3;
+            if (isPreform)
+            {
+                itemObj.transform.localPosition = new Vector3((col - 1) * 0.24f, 0.08f, (row - 1) * 0.24f);
+                itemObj.transform.localRotation = Quaternion.Euler(90f, (idx * 37f) % 360f, 0f);
+                itemObj.transform.localScale = Vector3.one * 0.85f;
+            }
+            else
+            {
+                itemObj.transform.localPosition = new Vector3((col - 1) * 0.26f, 0.24f, (row - 1) * 0.26f);
+                itemObj.transform.localRotation = Quaternion.identity;
+                itemObj.transform.localScale = Vector3.one * 0.62f;
+            }
+
+            queue.Enqueue(itemObj);
         }
 
         private void HandleBf541KeyInteract(SimulatorInteractable target)
@@ -1398,6 +1662,47 @@ namespace LeBaoSimulator
             else if (target.Type == InteractableType.PpeGloveStation)
             {
                 hint = "[E] o tecla [G] para equipar guantes térmicos EPP";
+            }
+            else if (target.Type == InteractableType.CooledPreformBin)
+            {
+                title = $"Bandeja de Preformas Enfriadas ({cooledPreformCount} depositadas - Ilimitado)";
+                hint = OperatorController.CurrentHeldKind == HeldItemKind.HotPreform || OperatorController.CurrentHeldKind == HeldItemKind.ColdPreform
+                    ? "[Clic Izq/Der] Depositar preforma enfriada para reproceso"
+                    : "Capacidad ilimitada para dejar preformas enfriadas o retiradas";
+            }
+            else if (target.Type == InteractableType.ClassificationScrapBin)
+            {
+                title = $"Estación DESCARTE ({scrapVisualCount} desechados - Capacidad Ilimitada)";
+                hint = "[Clic Izq/Der] Desechar bidón defectuoso o cualquier preforma";
+            }
+            else if (target.Type == InteractableType.ClassificationApprovedBin)
+            {
+                title = $"Estación APTO ({approvedVisualCount} conformes - Capacidad Ilimitada)";
+                hint = "[Clic Izq/Der] Depositar bidón conforme para diagnóstico";
+            }
+            else if (target.Type == InteractableType.MoldStation && BlowMolder != null)
+            {
+                if (BlowMolder.HasFinishedBottle)
+                {
+                    title = "Molde L-BS511 [Bidón Terminado]";
+                    hint = "[Clic Izq/Der] Retirar bidón terminado del molde";
+                }
+                else if (BlowMolder.HasLoadedPreform && OperatorController.CurrentHeldKind == HeldItemKind.None)
+                {
+                    bool hasPlantFault = FaultHighlighter != null && FaultHighlighter.HasAnyActiveFault;
+                    if (BlowMolder.CanExtractLoadedPreform(hasPlantFault, out string reason))
+                    {
+                        title = $"Molde L-BS511 [Preforma bloqueada: {reason}]";
+                        hint = "[Clic Izq/Der] Retirar preforma del molde y llevar a Preformas Enfriadas";
+                    }
+                    else
+                    {
+                        PreformThermalData snap = BlowMolder.GetLoadedPreformSnapshot();
+                        float temp = snap != null ? snap.AverageTemp : 105f;
+                        title = $"Molde L-BS511 [Preforma cargada: {temp:0.0} C]";
+                        hint = "Inicie ciclo bimanual con Botones Verdes L+R";
+                    }
+                }
             }
         }
     }

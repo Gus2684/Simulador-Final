@@ -80,7 +80,8 @@ namespace LeBaoSimulator
         ClassificationScrapBin = 11,
         BlownBottle = 12,
         PidPanel = 13,
-        PpeGloveStation = 14
+        PpeGloveStation = 14,
+        CooledPreformBin = 15
     }
 
     public enum HeldItemKind

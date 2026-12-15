@@ -267,6 +267,12 @@ namespace LeBaoSimulator
                     continue;
                 }
 
+                if (!mf.sharedMesh.isReadable)
+                {
+                    ApplyTransformFallbackDeformation(mf.transform, defectType);
+                    continue;
+                }
+
                 Mesh meshCopy = Instantiate(mf.sharedMesh);
                 Vector3[] vertices = meshCopy.vertices;
                 Bounds bounds = meshCopy.bounds;
@@ -348,6 +354,32 @@ namespace LeBaoSimulator
                 meshCopy.RecalculateNormals();
                 meshCopy.RecalculateBounds();
                 mf.mesh = meshCopy;
+            }
+        }
+
+        private static void ApplyTransformFallbackDeformation(Transform target, BottleDefectType defectType)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (defectType == BottleDefectType.CrystallizationBlowout)
+            {
+                target.localScale = Vector3.Scale(target.localScale, new Vector3(1.16f, 0.88f, 0.82f));
+            }
+            else if (defectType == BottleDefectType.UnevenThickness)
+            {
+                target.localScale = Vector3.Scale(target.localScale, new Vector3(1.14f, 1.02f, 0.84f));
+            }
+            else if (defectType == BottleDefectType.TransferCoolingDeformation)
+            {
+                target.localScale = Vector3.Scale(target.localScale, new Vector3(0.84f, 1.0f, 1.12f));
+                target.localRotation *= Quaternion.Euler(0f, 0f, 5f);
+            }
+            else if (defectType == BottleDefectType.InsufficientPressure)
+            {
+                target.localScale = Vector3.Scale(target.localScale, new Vector3(0.76f, 0.88f, 0.76f));
             }
         }
 

@@ -114,24 +114,23 @@ namespace LeBaoSimulator
                 }
             }
 
-            Color mainCol = Color.Lerp(new Color(1.0f, 0.86f, 0.12f, 1f), new Color(0.14f, 0.96f, 1.0f, 1f), pulse);
+            Color mainCol = Color.Lerp(new Color(0.90f, 0.76f, 0.28f, 1f), new Color(0.34f, 0.78f, 0.86f, 1f), pulse);
             if (arrowEmissiveMaterial != null)
             {
                 SetMatColor(arrowEmissiveMaterial, mainCol);
-                arrowEmissiveMaterial.SetColor(EmissionColorId, mainCol * (2.2f + pulse * 0.9f));
+                arrowEmissiveMaterial.SetColor(EmissionColorId, mainCol * (0.26f + pulse * 0.16f));
             }
 
             if (highlightBoxMaterial != null)
             {
-                Color boxCol = new Color(mainCol.r, mainCol.g, mainCol.b, Mathf.Lerp(0.18f, 0.42f, pulse));
+                Color boxCol = new Color(mainCol.r, mainCol.g, mainCol.b, Mathf.Lerp(0.06f, 0.13f, pulse));
                 SetMatColor(highlightBoxMaterial, boxCol);
-                highlightBoxMaterial.SetColor(EmissionColorId, mainCol * Mathf.Lerp(1.0f, 2.2f, pulse));
+                highlightBoxMaterial.SetColor(EmissionColorId, mainCol * Mathf.Lerp(0.14f, 0.28f, pulse));
             }
 
             if (beaconLight != null)
             {
-                beaconLight.color = mainCol;
-                beaconLight.intensity = Mathf.Lerp(1.4f, 3.0f, pulse);
+                beaconLight.enabled = false;
             }
 
             UpdateOffscreenDirectionalArrow();
@@ -271,16 +270,16 @@ namespace LeBaoSimulator
 
             arrowEmissiveMaterial = new Material(shader);
             arrowEmissiveMaterial.EnableKeyword("_EMISSION");
-            Color startCol = new Color(1.0f, 0.88f, 0.14f, 1f);
+            Color startCol = new Color(0.90f, 0.76f, 0.28f, 1f);
             SetMatColor(arrowEmissiveMaterial, startCol);
-            arrowEmissiveMaterial.SetColor(EmissionColorId, startCol * 2.4f);
+            arrowEmissiveMaterial.SetColor(EmissionColorId, startCol * 0.30f);
 
             arrowVisualRoot = new GameObject("TutorialArrow3D_Visual");
             arrowVisualRoot.transform.SetParent(transform, false);
 
             GameObject meshHolder = new GameObject("ArrowGeometry");
             meshHolder.transform.SetParent(arrowVisualRoot.transform, false);
-            meshHolder.transform.localScale = Vector3.one * 1.45f;
+            meshHolder.transform.localScale = Vector3.one * 1.12f;
             MeshFilter mf = meshHolder.AddComponent<MeshFilter>();
             MeshRenderer mr = meshHolder.AddComponent<MeshRenderer>();
             mr.sharedMaterial = arrowEmissiveMaterial;
@@ -293,10 +292,10 @@ namespace LeBaoSimulator
             beaconLight = lightObj.AddComponent<Light>();
             beaconLight.type = LightType.Point;
             beaconLight.color = startCol;
-            beaconLight.range = 1.6f;
-            beaconLight.intensity = 2.0f;
+            beaconLight.range = 1.0f;
+            beaconLight.intensity = 0f;
+            beaconLight.enabled = false;
 
-            // Translucent glowing highlight cube around the target object
             highlightBoxMaterial = new Material(shader);
             highlightBoxMaterial.EnableKeyword("_EMISSION");
             highlightBoxMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
@@ -336,25 +335,24 @@ namespace LeBaoSimulator
             boxRend.shadowCastingMode = ShadowCastingMode.Off;
             boxRend.receiveShadows = false;
 
-            // Floating world-space instruction sign above arrow
             worldSignRoot = new GameObject("TutorialTargetWorldSign");
             worldSignRoot.transform.SetParent(transform, false);
-            worldSignRoot.transform.localScale = Vector3.one * 0.0014f;
+            worldSignRoot.transform.localScale = Vector3.one * 0.00125f;
 
             Canvas worldCanvas = worldSignRoot.AddComponent<Canvas>();
             worldCanvas.renderMode = RenderMode.WorldSpace;
             worldCanvas.sortingOrder = 22;
 
             RectTransform signRt = worldSignRoot.GetComponent<RectTransform>();
-            signRt.sizeDelta = new Vector2(360f, 112f);
+            signRt.sizeDelta = new Vector2(350f, 108f);
 
             GameObject bgObj = new GameObject("Bg");
             bgObj.transform.SetParent(worldSignRoot.transform, false);
             Image bgImg = bgObj.AddComponent<Image>();
-            bgImg.color = new Color(0.04f, 0.14f, 0.24f, 0.92f);
+            bgImg.color = new Color(0.05f, 0.12f, 0.20f, 0.88f);
             Outline outline = bgObj.AddComponent<Outline>();
-            outline.effectColor = new Color(0.24f, 0.96f, 1.0f, 0.96f);
-            outline.effectDistance = new Vector2(3f, -3f);
+            outline.effectColor = new Color(0.38f, 0.78f, 0.88f, 0.82f);
+            outline.effectDistance = new Vector2(2f, -2f);
 
             RectTransform bgRt = bgObj.GetComponent<RectTransform>();
             bgRt.anchorMin = Vector2.zero;

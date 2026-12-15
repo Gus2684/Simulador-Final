@@ -204,7 +204,6 @@ namespace LeBaoSimulator
                 return;
             }
 
-            // Legacy scene had static hand meshes without arm rig references: rebuild clean dual-arm rig at runtime
             for (int i = HandsPivot.childCount - 1; i >= 0; i--)
             {
                 Destroy(HandsPivot.GetChild(i).gameObject);
@@ -655,7 +654,6 @@ namespace LeBaoSimulator
 
             StartHandPulse(side, reachPoint);
 
-            // Mouse clicks ONLY interact with physical hand targets (never machine ON/OFF switches/panels, which use [E])
             if (target != null && !IsMachineControlInteractable(target.Type))
             {
                 OnInteractRequested?.Invoke(target, side, false);
@@ -903,7 +901,6 @@ namespace LeBaoSimulator
             hitPoint = ray.origin + ray.direction * 1.05f;
             hasRayHit = false;
 
-            // Stage 1: Exact RaycastAll sorted by distance
             RaycastHit[] directHits = Physics.RaycastAll(ray, range, ~0, QueryTriggerInteraction.Collide);
             if (directHits.Length > 0)
             {
@@ -944,7 +941,6 @@ namespace LeBaoSimulator
                         break;
                     }
 
-                    // Prefer BlownBottle over MoldStation if both are hit along the same line
                     if (bestDirect == null || (bestDirect.Type == InteractableType.MoldStation && inter.Type == InteractableType.BlownBottle && h.distance <= bestDirectDist + 0.30f))
                     {
                         bestDirect = inter;
@@ -961,7 +957,6 @@ namespace LeBaoSimulator
                 }
             }
 
-            // Stage 2: Tight aim-assist SphereCast so small knobs, switches, and preforms are easy to aim at
             RaycastHit[] sphereHits = Physics.SphereCastAll(ray, AimAssistRadius, range, ~0, QueryTriggerInteraction.Collide);
             SimulatorInteractable bestAssisted = null;
             Vector3 bestAssistedPoint = hitPoint;
@@ -992,7 +987,6 @@ namespace LeBaoSimulator
                 Vector3 closestOnRay = ray.origin + ray.direction * forwardDist;
                 float perpendicularOffset = Vector3.Distance(targetCenter, closestOnRay);
 
-                // Slight priority boost for small controls and bottles so they snap cleanly
                 float priorityBias = 1.0f;
                 if (inter.Type == InteractableType.OvenKnob || inter.Type == InteractableType.Bf541Key || inter.Type == InteractableType.BlowStartButton || inter.Type == InteractableType.BlownBottle)
                 {
@@ -1067,7 +1061,8 @@ namespace LeBaoSimulator
 
             if (CurrentHoveredInteractable.Type == InteractableType.MoldStation ||
                 CurrentHoveredInteractable.Type == InteractableType.ClassificationApprovedBin ||
-                CurrentHoveredInteractable.Type == InteractableType.ClassificationScrapBin)
+                CurrentHoveredInteractable.Type == InteractableType.ClassificationScrapBin ||
+                CurrentHoveredInteractable.Type == InteractableType.CooledPreformBin)
             {
                 return true;
             }

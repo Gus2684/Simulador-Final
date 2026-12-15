@@ -73,7 +73,6 @@ namespace LeBaoSimulator
         private float alertHideTimer;
         private bool isFaultDropdownOpen;
 
-        // Translucent light-blue PET bottle ("bidon") palette
         private static readonly Color BidonPanelBg = new Color(0.26f, 0.72f, 0.96f, 0.28f);
         private static readonly Color BidonPanelBorder = new Color(0.68f, 0.93f, 1.0f, 0.80f);
         private static readonly Color BidonHeaderBg = new Color(0.30f, 0.76f, 0.98f, 0.44f);
@@ -379,25 +378,219 @@ namespace LeBaoSimulator
         {
             TMP_FontAsset font = ResolveUiFont();
 
-            if (ScoreSummaryText != null)
-            {
-                ScoreSummaryText.enableAutoSizing = true;
-                ScoreSummaryText.fontSizeMin = 13f;
-                ScoreSummaryText.fontSizeMax = 18f;
-            }
-
-            if (StepInstructionText != null)
-            {
-                StepInstructionText.enableAutoSizing = true;
-                StepInstructionText.fontSizeMin = 13f;
-                StepInstructionText.fontSizeMax = 19f;
-            }
-
             UpgradeFaultMenuToBidonDropdown(font);
             EnsureShiftClockPanel(font);
             EnsureTutorialButtons(font);
             EnsureCenterKeyEBadge(font);
-            RepositionAlertBannerIfOverlapping();
+            EnforceCleanNonOverlappingLayout();
+        }
+
+        private void EnforceCleanNonOverlappingLayout()
+        {
+            Transform scorePanelTf = ScoreSummaryText != null ? ScoreSummaryText.transform.parent : null;
+            if (scorePanelTf != null && scorePanelTf != transform)
+            {
+                ApplyRectAnchors(scorePanelTf, new Vector2(0.012f, 0.835f), new Vector2(0.375f, 0.985f));
+                ApplyRectAnchors(ScoreSummaryText.transform, new Vector2(0.03f, 0.40f), new Vector2(0.97f, 0.95f));
+                ConfigureAutoSize(ScoreSummaryText, 12f, 18f);
+
+                if (GlovesStatusText != null)
+                {
+                    ApplyRectAnchors(GlovesStatusText.transform, new Vector2(0.03f, 0.20f), new Vector2(0.97f, 0.40f));
+                    ConfigureAutoSize(GlovesStatusText, 11f, 16f);
+                }
+
+                if (AudioStatusText != null)
+                {
+                    ApplyRectAnchors(AudioStatusText.transform, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.20f));
+                    ConfigureAutoSize(AudioStatusText, 11f, 15f);
+                }
+            }
+
+            if (TransferTimerPanel != null)
+            {
+                ApplyRectAnchors(TransferTimerPanel.transform, new Vector2(0.012f, 0.750f), new Vector2(0.375f, 0.822f));
+                if (TransferTimerText != null)
+                {
+                    ConfigureAutoSize(TransferTimerText, 14f, 22f);
+                }
+            }
+
+            if (ShiftClockPanel != null)
+            {
+                ApplyRectAnchors(ShiftClockPanel.transform, new Vector2(0.392f, 0.892f), new Vector2(0.648f, 0.985f));
+                if (ShiftClockTimeText != null)
+                {
+                    ApplyRectAnchors(ShiftClockTimeText.transform, new Vector2(0.04f, 0.38f), new Vector2(0.96f, 0.95f));
+                    ConfigureAutoSize(ShiftClockTimeText, 16f, 27f);
+                }
+
+                if (ShiftClockSubtitleText != null)
+                {
+                    ApplyRectAnchors(ShiftClockSubtitleText.transform, new Vector2(0.04f, 0.05f), new Vector2(0.96f, 0.36f));
+                    ConfigureAutoSize(ShiftClockSubtitleText, 10f, 14f);
+                }
+            }
+
+            if (AlertBannerPanel != null)
+            {
+                ApplyRectAnchors(AlertBannerPanel.transform, new Vector2(0.392f, 0.785f), new Vector2(0.648f, 0.878f));
+                if (AlertBannerText != null)
+                {
+                    ConfigureAutoSize(AlertBannerText, 12f, 18f);
+                }
+            }
+
+            Transform tutPanel = StepTitleText != null ? StepTitleText.transform.parent : null;
+            if (tutPanel != null && tutPanel != transform)
+            {
+                ApplyRectAnchors(tutPanel, new Vector2(0.670f, 0.310f), new Vector2(0.988f, 0.985f));
+
+                Transform headerBar = tutPanel.Find("TutorialHeaderBar");
+                if (headerBar != null)
+                {
+                    ApplyRectAnchors(headerBar, new Vector2(0.025f, 0.895f), new Vector2(0.975f, 0.978f));
+                    if (ModeBadgeText != null)
+                    {
+                        ApplyRectAnchors(ModeBadgeText.transform, new Vector2(0.03f, 0.06f), new Vector2(0.57f, 0.94f));
+                        ConfigureAutoSize(ModeBadgeText, 11f, 16f);
+                    }
+
+                    if (StepBadgeText != null)
+                    {
+                        ApplyRectAnchors(StepBadgeText.transform, new Vector2(0.57f, 0.06f), new Vector2(0.97f, 0.94f));
+                        ConfigureAutoSize(StepBadgeText, 12f, 17f);
+                    }
+                }
+                else if (ModeBadgeText != null)
+                {
+                    ApplyRectAnchors(ModeBadgeText.transform, new Vector2(0.03f, 0.90f), new Vector2(0.97f, 0.975f));
+                    ConfigureAutoSize(ModeBadgeText, 11f, 16f);
+                }
+
+                ApplyRectAnchors(StepTitleText.transform, new Vector2(0.035f, 0.790f), new Vector2(0.965f, 0.885f));
+                ConfigureAutoSize(StepTitleText, 15f, 23f);
+
+                Transform instrBox = tutPanel.Find("InstructionBox");
+                if (instrBox != null)
+                {
+                    ApplyRectAnchors(instrBox, new Vector2(0.025f, 0.315f), new Vector2(0.975f, 0.780f));
+                    if (instrBox.GetComponent<RectMask2D>() == null)
+                    {
+                        instrBox.gameObject.AddComponent<RectMask2D>();
+                    }
+
+                    if (StepInstructionText != null)
+                    {
+                        if (StepInstructionText.transform.parent != instrBox)
+                        {
+                            StepInstructionText.transform.SetParent(instrBox, false);
+                        }
+
+                        ApplyRectAnchors(StepInstructionText.transform, new Vector2(0.035f, 0.04f), new Vector2(0.965f, 0.96f));
+                        ConfigureAutoSize(StepInstructionText, 11f, 18f);
+                    }
+                }
+                else if (StepInstructionText != null)
+                {
+                    ApplyRectAnchors(StepInstructionText.transform, new Vector2(0.035f, 0.320f), new Vector2(0.965f, 0.775f));
+                    ConfigureAutoSize(StepInstructionText, 11f, 18f);
+                }
+
+                Transform progBg = tutPanel.Find("ProgressBg");
+                if (progBg != null)
+                {
+                    ApplyRectAnchors(progBg, new Vector2(0.035f, 0.268f), new Vector2(0.965f, 0.295f));
+                }
+
+                Transform keysBox = tutPanel.Find("KeysHintBox");
+                if (keysBox != null)
+                {
+                    ApplyRectAnchors(keysBox, new Vector2(0.025f, 0.145f), new Vector2(0.975f, 0.248f));
+                    if (StepControlsText != null)
+                    {
+                        ApplyRectAnchors(StepControlsText.transform, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.94f));
+                        ConfigureAutoSize(StepControlsText, 11f, 15f);
+                    }
+                }
+
+                if (TutorialActionsRow != null)
+                {
+                    ApplyRectAnchors(TutorialActionsRow.transform, new Vector2(0.025f, 0.022f), new Vector2(0.975f, 0.125f));
+                }
+            }
+
+            if (FaultDropdownToggleButton != null)
+            {
+                ApplyRectAnchors(FaultDropdownToggleButton.transform, new Vector2(0.012f, 0.014f), new Vector2(0.242f, 0.068f));
+                if (FaultDropdownToggleText != null)
+                {
+                    ConfigureAutoSize(FaultDropdownToggleText, 11f, 15f);
+                }
+            }
+
+            if (FaultDropdownContent != null)
+            {
+                ApplyRectAnchors(FaultDropdownContent.transform, new Vector2(0.012f, 0.074f), new Vector2(0.242f, 0.365f));
+            }
+
+            if (ControlsFooterText != null && ControlsFooterText.transform.parent != null && ControlsFooterText.transform.parent != transform)
+            {
+                ApplyRectAnchors(ControlsFooterText.transform.parent, new Vector2(0.255f, 0.014f), new Vector2(0.988f, 0.068f));
+                ConfigureAutoSize(ControlsFooterText, 11f, 16f);
+            }
+
+            if (InteractionPromptPanel != null)
+            {
+                ApplyRectAnchors(InteractionPromptPanel.transform, new Vector2(0.255f, 0.082f), new Vector2(0.655f, 0.182f));
+                if (InteractionTitleText != null)
+                {
+                    ConfigureAutoSize(InteractionTitleText, 14f, 21f);
+                }
+
+                if (InteractionHintText != null)
+                {
+                    ConfigureAutoSize(InteractionHintText, 12f, 17f);
+                }
+            }
+        }
+
+        private static void ApplyRectAnchors(Transform tf, Vector2 min, Vector2 max)
+        {
+            if (tf == null)
+            {
+                return;
+            }
+
+            RectTransform rt = tf as RectTransform;
+            if (rt == null)
+            {
+                rt = tf.GetComponent<RectTransform>();
+            }
+
+            if (rt == null)
+            {
+                return;
+            }
+
+            rt.anchorMin = min;
+            rt.anchorMax = max;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private static void ConfigureAutoSize(TMP_Text txt, float minSize, float maxSize)
+        {
+            if (txt == null)
+            {
+                return;
+            }
+
+            txt.enableAutoSizing = true;
+            txt.fontSizeMin = minSize;
+            txt.fontSizeMax = maxSize;
+            txt.extraPadding = true;
+            txt.textWrappingMode = TextWrappingModes.Normal;
         }
 
         private void EnsureCenterKeyEBadge(TMP_FontAsset font)
@@ -435,12 +628,11 @@ namespace LeBaoSimulator
                 Transform oldPanelTf = FaultLowPressureButton.transform.parent;
                 if (oldPanelTf != null)
                 {
-                    // Create toggle button aligned with bottom footer
                     GameObject toggleObj = CreateRuntimeBorderedPanel(
                         transform,
                         "FaultDropdownToggleButton",
-                        new Vector2(0.015f, 0.015f),
-                        new Vector2(0.245f, 0.068f),
+                        new Vector2(0.012f, 0.014f),
+                        new Vector2(0.242f, 0.068f),
                         BidonHeaderBg,
                         BidonButtonBorder);
                     FaultDropdownToggleButton = toggleObj.AddComponent<Button>();
@@ -450,7 +642,7 @@ namespace LeBaoSimulator
                         toggleObj.transform,
                         "ToggleLabel",
                         font,
-                        16f,
+                        15f,
                         TextAlignmentOptions.Center,
                         new Vector2(0.04f, 0.05f),
                         new Vector2(0.96f, 0.95f),
@@ -458,17 +650,8 @@ namespace LeBaoSimulator
                         true);
                     AddReadableShadow(FaultDropdownToggleText.gameObject);
 
-                    // Reposition existing fault panel right above toggle button as collapsible dropdown content
-                    RectTransform panelRt = oldPanelTf.GetComponent<RectTransform>();
-                    if (panelRt != null)
-                    {
-                        panelRt.anchorMin = new Vector2(0.015f, 0.072f);
-                        panelRt.anchorMax = new Vector2(0.245f, 0.360f);
-                        panelRt.offsetMin = Vector2.zero;
-                        panelRt.offsetMax = Vector2.zero;
-                    }
+                    ApplyRectAnchors(oldPanelTf, new Vector2(0.012f, 0.074f), new Vector2(0.242f, 0.365f));
 
-                    // Hide old static header text inside FaultSimulationPanel
                     Transform oldHeader = oldPanelTf.Find("FaultHeader");
                     if (oldHeader != null)
                     {
@@ -477,7 +660,6 @@ namespace LeBaoSimulator
 
                     FaultDropdownContent = oldPanelTf.gameObject;
 
-                    // Re-anchor the 5 buttons evenly to fill the dropdown panel cleanly
                     Button[] orderedButtons =
                     {
                         FaultLowPressureButton,
@@ -508,7 +690,6 @@ namespace LeBaoSimulator
                 }
             }
 
-            // Always enforce the translucent light-blue "bidon" theme on container, toggle, and all 5 buttons
             if (FaultDropdownContent != null)
             {
                 Image panelImg = FaultDropdownContent.GetComponent<Image>();
@@ -542,8 +723,8 @@ namespace LeBaoSimulator
             ShiftClockPanel = CreateRuntimeBorderedPanel(
                 transform,
                 "ShiftClockPanel",
-                new Vector2(0.382f, 0.892f),
-                new Vector2(0.688f, 0.982f),
+                new Vector2(0.392f, 0.892f),
+                new Vector2(0.648f, 0.985f),
                 new Color(0.05f, 0.09f, 0.15f, 0.92f),
                 new Color(0.32f, 0.82f, 0.98f, 0.78f));
 
@@ -583,54 +764,11 @@ namespace LeBaoSimulator
                 return;
             }
 
-            // Expand RightTutorialPanel slightly downward to comfortably hold instructions + action buttons
-            RectTransform tutRt = tutPanel.GetComponent<RectTransform>();
-            if (tutRt != null)
-            {
-                tutRt.anchorMin = new Vector2(0.705f, 0.405f);
-                tutRt.anchorMax = new Vector2(0.985f, 0.982f);
-                tutRt.offsetMin = Vector2.zero;
-                tutRt.offsetMax = Vector2.zero;
-            }
-
-            Transform instrBox = tutPanel.Find("InstructionBox");
-            if (instrBox != null)
-            {
-                RectTransform ibRt = instrBox.GetComponent<RectTransform>();
-                if (ibRt != null)
-                {
-                    ibRt.anchorMin = new Vector2(0.03f, 0.31f);
-                    ibRt.anchorMax = new Vector2(0.97f, 0.67f);
-                }
-            }
-
-            Transform progBg = tutPanel.Find("ProgressBg");
-            if (progBg != null)
-            {
-                RectTransform pRt = progBg.GetComponent<RectTransform>();
-                if (pRt != null)
-                {
-                    pRt.anchorMin = new Vector2(0.04f, 0.255f);
-                    pRt.anchorMax = new Vector2(0.96f, 0.292f);
-                }
-            }
-
-            Transform keysBox = tutPanel.Find("KeysHintBox");
-            if (keysBox != null)
-            {
-                RectTransform kRt = keysBox.GetComponent<RectTransform>();
-                if (kRt != null)
-                {
-                    kRt.anchorMin = new Vector2(0.03f, 0.135f);
-                    kRt.anchorMax = new Vector2(0.97f, 0.238f);
-                }
-            }
-
             GameObject rowObj = new GameObject("TutorialActionsRow");
             rowObj.transform.SetParent(tutPanel, false);
             RectTransform rowRt = rowObj.AddComponent<RectTransform>();
-            rowRt.anchorMin = new Vector2(0.03f, 0.025f);
-            rowRt.anchorMax = new Vector2(0.97f, 0.118f);
+            rowRt.anchorMin = new Vector2(0.025f, 0.022f);
+            rowRt.anchorMax = new Vector2(0.975f, 0.125f);
             rowRt.offsetMin = Vector2.zero;
             rowRt.offsetMax = Vector2.zero;
             TutorialActionsRow = rowObj;
@@ -656,23 +794,6 @@ namespace LeBaoSimulator
                 new Vector2(1.0f, 1.0f),
                 new Color(0.68f, 0.22f, 0.18f, 0.94f),
                 out _);
-        }
-
-        private void RepositionAlertBannerIfOverlapping()
-        {
-            if (AlertBannerPanel == null)
-            {
-                return;
-            }
-
-            RectTransform rt = AlertBannerPanel.GetComponent<RectTransform>();
-            if (rt != null)
-            {
-                rt.anchorMin = new Vector2(0.382f, 0.782f);
-                rt.anchorMax = new Vector2(0.688f, 0.882f);
-                rt.offsetMin = Vector2.zero;
-                rt.offsetMax = Vector2.zero;
-            }
         }
 
         private static void StyleAsBidonButton(Button btn, Color baseColor)

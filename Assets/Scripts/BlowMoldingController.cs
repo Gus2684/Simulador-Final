@@ -115,6 +115,7 @@ namespace LeBaoSimulator
         {
             float dt = Time.deltaTime;
             UpdateBimanualTimeout();
+            UpdateLoadedPreformCooling(dt);
             UpdateGaugeNeedles(dt * 8f);
             UpdateButtonVisuals(dt);
 
@@ -124,6 +125,26 @@ namespace LeBaoSimulator
                 lcdRefreshTimer = 0f;
                 UpdateLcdDisplay();
             }
+        }
+
+        private void UpdateLoadedPreformCooling(float dt)
+        {
+            if (loadedPreformData == null || HasFinishedBottle)
+            {
+                return;
+            }
+
+            if (CurrentStage != BlowCycleStage.Idle && CurrentStage != BlowCycleStage.EmergencyStopped)
+            {
+                return;
+            }
+
+            float coolRate = 1.6f * dt;
+            loadedPreformData.NeckTemp = Mathf.Max(24f, loadedPreformData.NeckTemp - coolRate * 1.1f);
+            loadedPreformData.BodyTemp = Mathf.Max(24f, loadedPreformData.BodyTemp - coolRate * 0.95f);
+            loadedPreformData.BaseTemp = Mathf.Max(24f, loadedPreformData.BaseTemp - coolRate);
+            loadedPreformData.TransferElapsedSeconds += dt * 0.5f;
+            loadedPreformData.IsHot = loadedPreformData.AverageTemp >= 55f;
         }
 
         private void UpdateBimanualTimeout()
@@ -279,6 +300,105 @@ namespace LeBaoSimulator
         public Transform GetCurrentBottleTransform()
         {
             return currentBottleObject != null ? currentBottleObject.transform : null;
+        }
+
+        public bool IsBlockedByError(out string reason)
+        {
+            if (IsEmergencyStopPressed || CurrentStage == BlowCycleStage.EmergencyStopped)
+            {
+                reason = "Parada de Emergencia (STOP) activa";
+                return true;
+            }
+
+            if (!ArePneumaticsValid())
+            {
+                reason = $"Presión neumática fuera de rango (LP {LowPressureMpa:0.2} / HP {HighPressureMpa:0.2} MPa)";
+                return true;
+            }
+
+            if (!IsAutoMode)
+            {
+                reason = "Controlador BF541 en modo MANUAL";
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(activeAlarmMessage))
+            {
+                reason = activeAlarmMessage;
+                return true;
+            }
+
+            reason = string.Empty;
+            return false;
+        }
+
+        public bool CanExtractLoadedPreform(bool hasExternalPlantFault, out string reason)
+        {
+            reason = string.Empty;
+            if (!HasLoadedPreform || HasFinishedBottle)
+            {
+                return false;
+            }
+
+            if (CurrentStage != BlowCycleStage.Idle && CurrentStage != BlowCycleStage.EmergencyStopped)
+            {
+                return false;
+            }
+
+            if (IsBlockedByError(out reason))
+            {
+                return true;
+            }
+
+            if (hasExternalPlantFault)
+            {
+                reason = "Falla activa en planta";
+                return true;
+            }
+
+            if (loadedPreformData.AverageTemp < 95f || loadedPreformData.TransferElapsedSeconds > 6.0f)
+            {
+                reason = $"Preforma enfriada ({loadedPreformData.AverageTemp:0.0} C)";
+                return true;
+            }
+
+            return false;
+        }
+
+        public PreformThermalData ExtractLoadedPreform()
+        {
+            if (!HasLoadedPreform || HasFinishedBottle)
+            {
+                return null;
+            }
+
+            if (CurrentStage != BlowCycleStage.Idle && CurrentStage != BlowCycleStage.EmergencyStopped)
+            {
+                return null;
+            }
+
+            if (moldClosedFactor > 0.01f || nozzleDescendFactor > 0.01f)
+            {
+                SetNozzleFactor(0f);
+                SetMoldFactor(0f);
+            }
+
+            PreformThermalData extracted = loadedPreformData.Clone();
+            loadedPreformData = null;
+
+            if (moldPreformVisual != null)
+            {
+                Destroy(moldPreformVisual);
+                moldPreformVisual = null;
+            }
+
+            UpdateLcdDisplay();
+            return extracted;
+        }
+
+        public PreformThermalData GetLoadedPreformSnapshot()
+        {
+            return loadedPreformData;
         }
 
         public void SetGreenButtonHoldState(int buttonSubIndex, bool isHeld)

@@ -25,6 +25,8 @@ namespace LeBaoSimulator
         public Quaternion DefaultPreformLocalRotation;
         public Vector3 DefaultPreformLocalPosition;
         public float JamTimer;
+        public float PathProgress;
+        public float EmptyElapsed;
         public Material RuntimePreformMaterial;
     }
 
@@ -35,6 +37,7 @@ namespace LeBaoSimulator
         public float CoolingInertiaRate = 0.08f;
         public float PreformHeatTransferRate = 0.35f;
         public float SpindleRotationSpeed = 140f;
+        public float ConveyorLoopSpeed = 0.058f;
 
         public PidZoneRuntime[] PidZones = new PidZoneRuntime[12];
         public TMP_Text GeneralTempScreen;
@@ -62,6 +65,9 @@ namespace LeBaoSimulator
         private Material pilot2Mat;
         private Material[] lampMaterials;
         private float uiRefreshTimer;
+        private Vector3[] conveyorLoopPoints;
+        private float[] conveyorSegmentLengths;
+        private float conveyorTotalLength;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -178,6 +184,98 @@ namespace LeBaoSimulator
                     }
                 }
             }
+
+            BuildConveyorLoopPath();
+        }
+
+        private void BuildConveyorLoopPath()
+        {
+            if (Spindles == null || Spindles.Length < 7)
+            {
+                return;
+            }
+
+            for (int i = 0; i < 7; i++)
+            {
+                if (Spindles[i] == null || Spindles[i].SpindleTransform == null)
+                {
+                    return;
+                }
+            }
+
+            Vector3 p1 = Spindles[0].SpindleTransform.localPosition;
+            Vector3 p2 = Spindles[1].SpindleTransform.localPosition;
+            Vector3 p3 = Spindles[2].SpindleTransform.localPosition;
+            Vector3 p4 = Spindles[3].SpindleTransform.localPosition;
+            Vector3 p5 = Spindles[4].SpindleTransform.localPosition;
+            Vector3 p6 = Spindles[5].SpindleTransform.localPosition;
+            Vector3 p7 = Spindles[6].SpindleTransform.localPosition;
+
+            Vector3 backApex = new Vector3((p5.x + p7.x) * 0.5f, Mathf.Max(p5.y, p7.y) + 0.055f, (p5.z + p7.z) * 0.5f);
+
+            conveyorLoopPoints = new[]
+            {
+                p3,
+                p6,
+                p7,
+                backApex,
+                p5,
+                p4,
+                p1,
+                p2
+            };
+
+            int pointCount = conveyorLoopPoints.Length;
+            conveyorSegmentLengths = new float[pointCount];
+            conveyorTotalLength = 0f;
+            for (int i = 0; i < pointCount; i++)
+            {
+                Vector3 a = conveyorLoopPoints[i];
+                Vector3 b = conveyorLoopPoints[(i + 1) % pointCount];
+                float len = Vector3.Distance(a, b);
+                conveyorSegmentLengths[i] = len;
+                conveyorTotalLength += len;
+            }
+
+            int[] spindleToWaypoint = { 6, 7, 0, 5, 4, 1, 2 };
+            for (int i = 0; i < 7; i++)
+            {
+                int wpIndex = spindleToWaypoint[i];
+                float distToWp = 0f;
+                for (int s = 0; s < wpIndex; s++)
+                {
+                    distToWp += conveyorSegmentLengths[s];
+                }
+
+                Spindles[i].PathProgress = conveyorTotalLength > 0.001f ? distToWp / conveyorTotalLength : i / 7f;
+            }
+        }
+
+        private Vector3 EvaluateConveyorPath(float normalizedProgress)
+        {
+            if (conveyorLoopPoints == null || conveyorLoopPoints.Length < 2 || conveyorTotalLength <= 0.001f)
+            {
+                return Vector3.zero;
+            }
+
+            float wrapped = normalizedProgress - Mathf.Floor(normalizedProgress);
+            float targetDist = wrapped * conveyorTotalLength;
+            float accum = 0f;
+            int count = conveyorLoopPoints.Length;
+
+            for (int i = 0; i < count; i++)
+            {
+                float segLen = conveyorSegmentLengths[i];
+                if (targetDist <= accum + segLen || i == count - 1)
+                {
+                    float localT = segLen > 0.0001f ? Mathf.Clamp01((targetDist - accum) / segLen) : 0f;
+                    return Vector3.Lerp(conveyorLoopPoints[i], conveyorLoopPoints[(i + 1) % count], localT);
+                }
+
+                accum += segLen;
+            }
+
+            return conveyorLoopPoints[0];
         }
 
         private void Update()
@@ -261,12 +359,32 @@ namespace LeBaoSimulator
                 if (ConveyorEnabled && !HasActiveJam && spindle.SpindleTransform != null)
                 {
                     spindle.SpindleTransform.Rotate(0f, 0f, SpindleRotationSpeed * dt, Space.Self);
+                    if (conveyorLoopPoints != null && conveyorLoopPoints.Length >= 2)
+                    {
+                        float prevProgress = spindle.PathProgress;
+                        spindle.PathProgress = (spindle.PathProgress + ConveyorLoopSpeed * dt) % 1f;
+                        spindle.SpindleTransform.localPosition = EvaluateConveyorPath(spindle.PathProgress);
+
+                        if (!spindle.HasPreform)
+                        {
+                            spindle.EmptyElapsed += dt;
+                            bool wrappedIntoEntrance = prevProgress > spindle.PathProgress;
+                            bool atEntranceZone = spindle.PathProgress >= 0f && spindle.PathProgress <= 0.10f && spindle.EmptyElapsed >= 0.9f;
+                            if (wrappedIntoEntrance || atEntranceZone)
+                            {
+                                LoadColdPreformOntoSpindle(i, false);
+                                spindle.EmptyElapsed = 0f;
+                            }
+                        }
+                    }
                 }
 
                 if (!spindle.HasPreform || spindle.ThermalData == null)
                 {
                     continue;
                 }
+
+                spindle.EmptyElapsed = 0f;
 
                 PreformThermalData data = spindle.ThermalData;
                 data.UpperLowerSpread = spread;
@@ -540,7 +658,7 @@ namespace LeBaoSimulator
             }
 
             Transform best = null;
-            float bestTemp = -1f;
+            float bestScore = float.MinValue;
             for (int i = 0; i < Spindles.Length; i++)
             {
                 SpindleRuntime sp = Spindles[i];
@@ -549,9 +667,12 @@ namespace LeBaoSimulator
                     continue;
                 }
 
-                if (sp.ThermalData.AverageTemp > bestTemp)
+                float tempScore = sp.ThermalData.AverageTemp;
+                float frontBonus = sp.SpindleTransform != null ? (-sp.SpindleTransform.localPosition.y) * 28f : 0f;
+                float totalScore = tempScore + frontBonus;
+                if (totalScore > bestScore)
                 {
-                    bestTemp = sp.ThermalData.AverageTemp;
+                    bestScore = totalScore;
                     best = sp.PreformObject != null ? sp.PreformObject.transform : sp.SpindleTransform;
                 }
             }
@@ -586,6 +707,7 @@ namespace LeBaoSimulator
 
             spindle.HasPreform = false;
             spindle.JamTimer = 0f;
+            spindle.EmptyElapsed = 0f;
             if (spindle.PreformObject != null)
             {
                 spindle.PreformObject.transform.localRotation = spindle.DefaultPreformLocalRotation;

@@ -32,6 +32,7 @@ namespace LeBaoSimulator.Editor
             }
 
             CleanupPreviousGeneratedObjects(activeScene, cellRoot);
+            EnsureFbxMeshReadable("Assets/Models/Celda_Soplado_LeBao.fbx");
             TMP_FontAsset tmpFont = EnsureTmpFontAsset();
 
             GameObject generatedRoot = new GameObject(GeneratedRootName);
@@ -63,7 +64,8 @@ namespace LeBaoSimulator.Editor
                 out Transform ppeStationTarget,
                 out Transform pneumaticRegulatorTarget,
                 out Transform approvedDrop,
-                out Transform scrapDrop);
+                out Transform scrapDrop,
+                out Transform cooledPreformDrop);
 
             FirstPersonOperatorController fpsController = BuildFirstPersonPlayer(generatedRoot.transform, cellRoot, blowMolder);
             EnsureInputSystemEventSystem(generatedRoot.transform);
@@ -96,6 +98,7 @@ namespace LeBaoSimulator.Editor
             gameManager.OvenPidPanelTarget = pidPanelCenterTarget;
             gameManager.ApprovedBinDropPoint = approvedDrop;
             gameManager.ScrapBinDropPoint = scrapDrop;
+            gameManager.CooledPreformDropPoint = cooledPreformDrop;
 
             EditorSceneManager.MarkSceneDirty(activeScene);
             Selection.activeGameObject = generatedRoot;
@@ -655,7 +658,8 @@ namespace LeBaoSimulator.Editor
             out Transform ppeStationTarget,
             out Transform pneumaticRegulatorTarget,
             out Transform approvedDrop,
-            out Transform scrapDrop)
+            out Transform scrapDrop,
+            out Transform cooledPreformDrop)
         {
             GameObject envRoot = new GameObject("Entorno_Industrial");
             envRoot.transform.SetParent(parent, false);
@@ -664,6 +668,7 @@ namespace LeBaoSimulator.Editor
             Material stripeMat = CreateLitMaterial("Mat_Seguridad_Amarillo", new Color(0.92f, 0.72f, 0.08f, 1f), 0.3f, 0.05f);
             Material wallMat = CreateLitMaterial("Mat_Pared_Planta", new Color(0.76f, 0.78f, 0.80f, 1f), 0.15f, 0.05f);
             Material blueBinMat = CreateLitMaterial("Mat_Cajon_Azul", new Color(0.12f, 0.36f, 0.68f, 1f), 0.35f, 0.2f);
+            Material cooledBinMat = CreateLitMaterial("Mat_Preformas_Enfriadas", new Color(0.11f, 0.39f, 0.52f, 1f), 0.35f, 0.2f);
             Material amberEppMat = CreateLitMaterial("Mat_Estacion_EPP", new Color(0.88f, 0.52f, 0.08f, 1f), 0.35f, 0.15f);
             Material greenBinMat = CreateLitMaterial("Mat_Estacion_Apto", new Color(0.14f, 0.58f, 0.28f, 1f), 0.35f, 0.15f);
             Material redBinMat = CreateLitMaterial("Mat_Estacion_Descarte", new Color(0.74f, 0.18f, 0.16f, 1f), 0.35f, 0.15f);
@@ -754,6 +759,25 @@ namespace LeBaoSimulator.Editor
             scrapDrop = new GameObject("ScrapDropPoint").transform;
             scrapDrop.SetParent(scrapStation.transform, false);
             scrapDrop.localPosition = new Vector3(0f, 0.76f, 0f);
+
+            GameObject cooledStation = CreateStationTable(
+                envRoot.transform,
+                "Estacion_Preformas_Enfriadas",
+                new Vector3(2.10f, 0f, 1.68f),
+                new Vector3(0.76f, 0.76f, 0.64f),
+                cooledBinMat,
+                "PREFORMAS ENFRIADAS\n[Clic] Depositar",
+                font,
+                new Color(0.05f, 0.22f, 0.32f, 0.96f));
+
+            SimulatorInteractable cooledInter = cooledStation.AddComponent<SimulatorInteractable>();
+            cooledInter.Type = InteractableType.CooledPreformBin;
+            cooledInter.DisplayName = "Bandeja de Preformas Enfriadas";
+            cooledInter.ActionHint = "[Clic Izq/Der] Depositar preforma enfriada o retirada del molde";
+
+            cooledPreformDrop = new GameObject("CooledPreformDropPoint").transform;
+            cooledPreformDrop.SetParent(cooledStation.transform, false);
+            cooledPreformDrop.localPosition = new Vector3(0f, 0.78f, 0f);
 
             GameObject valveStation = new GameObject("Valvula_Reguladora_Neumatica");
             valveStation.transform.SetParent(envRoot.transform, false);
@@ -1039,24 +1063,33 @@ namespace LeBaoSimulator.Editor
             GameObject scorePanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "TopLeftScorePanel",
-                new Vector2(0.015f, 0.825f),
-                new Vector2(0.365f, 0.982f),
+                new Vector2(0.012f, 0.835f),
+                new Vector2(0.375f, 0.985f),
                 new Color(0.05f, 0.08f, 0.13f, 0.92f),
                 new Color(0.24f, 0.72f, 0.94f, 0.65f));
 
-            hud.ScoreSummaryText = CreateUiText(scorePanel.transform, "ScoreSummary", font, 19f, TextAlignmentOptions.TopLeft, new Vector2(0.03f, 0.36f), new Vector2(0.97f, 0.95f), Color.white, false);
-            hud.GlovesStatusText = CreateUiText(scorePanel.transform, "GlovesStatus", font, 17f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.16f), new Vector2(0.97f, 0.38f), Color.white, true);
-            hud.AudioStatusText = CreateUiText(scorePanel.transform, "AudioStatus", font, 16f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.19f), Color.white, true);
+            hud.ScoreSummaryText = CreateUiText(scorePanel.transform, "ScoreSummary", font, 18f, TextAlignmentOptions.TopLeft, new Vector2(0.03f, 0.40f), new Vector2(0.97f, 0.95f), Color.white, false);
+            hud.ScoreSummaryText.enableAutoSizing = true;
+            hud.ScoreSummaryText.fontSizeMin = 12f;
+            hud.ScoreSummaryText.fontSizeMax = 18f;
+            hud.GlovesStatusText = CreateUiText(scorePanel.transform, "GlovesStatus", font, 16f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.20f), new Vector2(0.97f, 0.40f), Color.white, true);
+            hud.GlovesStatusText.enableAutoSizing = true;
+            hud.GlovesStatusText.fontSizeMin = 11f;
+            hud.GlovesStatusText.fontSizeMax = 16f;
+            hud.AudioStatusText = CreateUiText(scorePanel.transform, "AudioStatus", font, 15f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.20f), Color.white, true);
+            hud.AudioStatusText.enableAutoSizing = true;
+            hud.AudioStatusText.fontSizeMin = 11f;
+            hud.AudioStatusText.fontSizeMax = 15f;
 
             GameObject transferPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "TransferTimerPanel",
-                new Vector2(0.015f, 0.742f),
-                new Vector2(0.365f, 0.815f),
+                new Vector2(0.012f, 0.750f),
+                new Vector2(0.375f, 0.822f),
                 new Color(0.14f, 0.08f, 0.05f, 0.95f),
                 new Color(0.96f, 0.64f, 0.14f, 0.85f));
             hud.TransferTimerPanel = transferPanel;
-            hud.TransferTimerText = CreateUiText(transferPanel.transform, "TransferTimerText", font, 23f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.30f), new Vector2(0.96f, 0.95f), Color.white, true);
+            hud.TransferTimerText = CreateUiText(transferPanel.transform, "TransferTimerText", font, 22f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.30f), new Vector2(0.96f, 0.95f), Color.white, true);
             GameObject tBarBg = CreateUiPanel(transferPanel.transform, "TransferBarBg", new Vector2(0.04f, 0.10f), new Vector2(0.96f, 0.26f), new Color(0.18f, 0.18f, 0.22f, 1f));
             GameObject tBarFill = CreateUiPanel(tBarBg.transform, "TransferBarFill", Vector2.zero, Vector2.one, new Color(0.22f, 0.88f, 0.42f, 1f));
             hud.TransferTimerBar = tBarFill.GetComponent<Image>();
@@ -1066,37 +1099,50 @@ namespace LeBaoSimulator.Editor
             GameObject tutorialPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "RightTutorialPanel",
-                new Vector2(0.705f, 0.405f),
-                new Vector2(0.985f, 0.982f),
+                new Vector2(0.670f, 0.310f),
+                new Vector2(0.988f, 0.985f),
                 new Color(0.05f, 0.08f, 0.14f, 0.93f),
                 new Color(0.24f, 0.84f, 0.98f, 0.82f));
 
-            GameObject headerBar = CreateUiPanel(tutorialPanel.transform, "TutorialHeaderBar", new Vector2(0.02f, 0.84f), new Vector2(0.98f, 0.97f), new Color(0.09f, 0.18f, 0.29f, 0.95f));
-            hud.ModeBadgeText = CreateUiText(headerBar.transform, "ModeBadge", font, 17f, TextAlignmentOptions.Left, new Vector2(0.04f, 0.05f), new Vector2(0.62f, 0.95f), new Color(0.45f, 0.92f, 1f, 1f), true);
-            hud.StepBadgeText = CreateUiText(headerBar.transform, "StepBadge", font, 19f, TextAlignmentOptions.Right, new Vector2(0.60f, 0.05f), new Vector2(0.96f, 0.95f), new Color(1f, 0.86f, 0.24f, 1f), true);
+            GameObject headerBar = CreateUiPanel(tutorialPanel.transform, "TutorialHeaderBar", new Vector2(0.025f, 0.895f), new Vector2(0.975f, 0.978f), new Color(0.09f, 0.18f, 0.29f, 0.95f));
+            hud.ModeBadgeText = CreateUiText(headerBar.transform, "ModeBadge", font, 16f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.06f), new Vector2(0.57f, 0.94f), new Color(0.45f, 0.92f, 1f, 1f), true);
+            hud.ModeBadgeText.enableAutoSizing = true;
+            hud.ModeBadgeText.fontSizeMin = 11f;
+            hud.ModeBadgeText.fontSizeMax = 16f;
+            hud.StepBadgeText = CreateUiText(headerBar.transform, "StepBadge", font, 17f, TextAlignmentOptions.Right, new Vector2(0.57f, 0.06f), new Vector2(0.97f, 0.94f), new Color(1f, 0.86f, 0.24f, 1f), true);
+            hud.StepBadgeText.enableAutoSizing = true;
+            hud.StepBadgeText.fontSizeMin = 12f;
+            hud.StepBadgeText.fontSizeMax = 17f;
 
-            hud.StepTitleText = CreateUiText(tutorialPanel.transform, "StepTitle", font, 24f, TextAlignmentOptions.Left, new Vector2(0.04f, 0.69f), new Vector2(0.96f, 0.82f), Color.white, true);
+            hud.StepTitleText = CreateUiText(tutorialPanel.transform, "StepTitle", font, 23f, TextAlignmentOptions.Left, new Vector2(0.035f, 0.790f), new Vector2(0.965f, 0.885f), Color.white, true);
+            hud.StepTitleText.enableAutoSizing = true;
+            hud.StepTitleText.fontSizeMin = 15f;
+            hud.StepTitleText.fontSizeMax = 23f;
 
-            GameObject instrBox = CreateUiPanel(tutorialPanel.transform, "InstructionBox", new Vector2(0.03f, 0.31f), new Vector2(0.97f, 0.67f), new Color(0.08f, 0.12f, 0.20f, 0.92f));
-            hud.StepInstructionText = CreateUiText(instrBox.transform, "StepInstruction", font, 18f, TextAlignmentOptions.TopLeft, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.94f), new Color(0.92f, 0.96f, 1f, 1f), false);
+            GameObject instrBox = CreateUiPanel(tutorialPanel.transform, "InstructionBox", new Vector2(0.025f, 0.315f), new Vector2(0.975f, 0.780f), new Color(0.08f, 0.12f, 0.20f, 0.92f));
+            instrBox.AddComponent<RectMask2D>();
+            hud.StepInstructionText = CreateUiText(instrBox.transform, "StepInstruction", font, 18f, TextAlignmentOptions.TopLeft, new Vector2(0.035f, 0.04f), new Vector2(0.965f, 0.96f), new Color(0.92f, 0.96f, 1f, 1f), false);
             hud.StepInstructionText.enableAutoSizing = true;
-            hud.StepInstructionText.fontSizeMin = 13f;
-            hud.StepInstructionText.fontSizeMax = 19f;
+            hud.StepInstructionText.fontSizeMin = 11f;
+            hud.StepInstructionText.fontSizeMax = 18f;
 
-            GameObject progBg = CreateUiPanel(tutorialPanel.transform, "ProgressBg", new Vector2(0.04f, 0.255f), new Vector2(0.96f, 0.292f), new Color(0.16f, 0.22f, 0.30f, 1f));
+            GameObject progBg = CreateUiPanel(tutorialPanel.transform, "ProgressBg", new Vector2(0.035f, 0.268f), new Vector2(0.965f, 0.295f), new Color(0.16f, 0.22f, 0.30f, 1f));
             GameObject progFillObj = CreateUiPanel(progBg.transform, "ProgressFill", Vector2.zero, Vector2.one, new Color(0.18f, 0.88f, 0.56f, 1f));
             hud.StepProgressFill = progFillObj.GetComponent<Image>();
             hud.StepProgressFill.type = Image.Type.Filled;
             hud.StepProgressFill.fillMethod = Image.FillMethod.Horizontal;
 
-            GameObject keysBox = CreateUiPanel(tutorialPanel.transform, "KeysHintBox", new Vector2(0.03f, 0.135f), new Vector2(0.97f, 0.238f), new Color(0.10f, 0.16f, 0.24f, 0.94f));
-            hud.StepControlsText = CreateUiText(keysBox.transform, "StepControls", font, 16f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.95f), new Color(1f, 0.90f, 0.38f, 1f), true);
+            GameObject keysBox = CreateUiPanel(tutorialPanel.transform, "KeysHintBox", new Vector2(0.025f, 0.145f), new Vector2(0.975f, 0.248f), new Color(0.10f, 0.16f, 0.24f, 0.94f));
+            hud.StepControlsText = CreateUiText(keysBox.transform, "StepControls", font, 15f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.94f), new Color(1f, 0.90f, 0.38f, 1f), true);
+            hud.StepControlsText.enableAutoSizing = true;
+            hud.StepControlsText.fontSizeMin = 11f;
+            hud.StepControlsText.fontSizeMax = 15f;
 
             GameObject tutActionsRow = new GameObject("TutorialActionsRow");
             tutActionsRow.transform.SetParent(tutorialPanel.transform, false);
             RectTransform tutRowRt = tutActionsRow.AddComponent<RectTransform>();
-            tutRowRt.anchorMin = new Vector2(0.03f, 0.025f);
-            tutRowRt.anchorMax = new Vector2(0.97f, 0.118f);
+            tutRowRt.anchorMin = new Vector2(0.025f, 0.022f);
+            tutRowRt.anchorMax = new Vector2(0.975f, 0.125f);
             tutRowRt.offsetMin = Vector2.zero;
             tutRowRt.offsetMax = Vector2.zero;
             hud.TutorialActionsRow = tutActionsRow;
@@ -1108,13 +1154,19 @@ namespace LeBaoSimulator.Editor
             GameObject shiftClockPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "ShiftClockPanel",
-                new Vector2(0.382f, 0.892f),
-                new Vector2(0.688f, 0.982f),
+                new Vector2(0.392f, 0.892f),
+                new Vector2(0.648f, 0.985f),
                 new Color(0.05f, 0.09f, 0.15f, 0.92f),
                 new Color(0.32f, 0.82f, 0.98f, 0.78f));
             hud.ShiftClockPanel = shiftClockPanel;
-            hud.ShiftClockTimeText = CreateUiText(shiftClockPanel.transform, "ClockTimeText", font, 28f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.36f), new Vector2(0.96f, 0.96f), Color.white, true);
-            hud.ShiftClockSubtitleText = CreateUiText(shiftClockPanel.transform, "ClockSubtitleText", font, 14f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.38f), new Color(0.75f, 0.90f, 1f, 0.95f), true);
+            hud.ShiftClockTimeText = CreateUiText(shiftClockPanel.transform, "ClockTimeText", font, 27f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.38f), new Vector2(0.96f, 0.95f), Color.white, true);
+            hud.ShiftClockTimeText.enableAutoSizing = true;
+            hud.ShiftClockTimeText.fontSizeMin = 16f;
+            hud.ShiftClockTimeText.fontSizeMax = 27f;
+            hud.ShiftClockSubtitleText = CreateUiText(shiftClockPanel.transform, "ClockSubtitleText", font, 14f, TextAlignmentOptions.Center, new Vector2(0.04f, 0.05f), new Vector2(0.96f, 0.36f), new Color(0.75f, 0.90f, 1f, 0.95f), true);
+            hud.ShiftClockSubtitleText.enableAutoSizing = true;
+            hud.ShiftClockSubtitleText.fontSizeMin = 10f;
+            hud.ShiftClockSubtitleText.fontSizeMax = 14f;
 
             GameObject crosshairGroup = new GameObject("CrosshairGroup");
             crosshairGroup.transform.SetParent(canvasObj.transform, false);
@@ -1139,32 +1191,32 @@ namespace LeBaoSimulator.Editor
             GameObject promptPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "InteractionPromptPanel",
-                new Vector2(0.28f, 0.095f),
-                new Vector2(0.72f, 0.195f),
+                new Vector2(0.255f, 0.082f),
+                new Vector2(0.655f, 0.182f),
                 new Color(0.04f, 0.08f, 0.13f, 0.92f),
                 new Color(0.24f, 0.88f, 0.82f, 0.72f));
             hud.InteractionPromptPanel = promptPanel;
-            hud.InteractionTitleText = CreateUiText(promptPanel.transform, "InteractionTitle", font, 23f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.48f), new Vector2(0.97f, 0.95f), new Color(0.45f, 0.96f, 1f, 1f), true);
-            hud.InteractionHintText = CreateUiText(promptPanel.transform, "InteractionHint", font, 18f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.50f), Color.white, false);
+            hud.InteractionTitleText = CreateUiText(promptPanel.transform, "InteractionTitle", font, 21f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.48f), new Vector2(0.97f, 0.95f), new Color(0.45f, 0.96f, 1f, 1f), true);
+            hud.InteractionHintText = CreateUiText(promptPanel.transform, "InteractionHint", font, 17f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.50f), Color.white, false);
 
             GameObject footerPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "ControlsFooterPanel",
-                new Vector2(0.255f, 0.015f),
-                new Vector2(0.985f, 0.068f),
+                new Vector2(0.255f, 0.014f),
+                new Vector2(0.988f, 0.068f),
                 new Color(0.04f, 0.07f, 0.11f, 0.88f),
                 new Color(0.22f, 0.36f, 0.52f, 0.55f));
-            hud.ControlsFooterText = CreateUiText(footerPanel.transform, "ControlsFooter", font, 17f, TextAlignmentOptions.Center, new Vector2(0.02f, 0f), new Vector2(0.98f, 1f), new Color(0.90f, 0.94f, 0.98f, 1f), false);
+            hud.ControlsFooterText = CreateUiText(footerPanel.transform, "ControlsFooter", font, 16f, TextAlignmentOptions.Center, new Vector2(0.02f, 0f), new Vector2(0.98f, 1f), new Color(0.90f, 0.94f, 0.98f, 1f), false);
 
             GameObject alertPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "AlertBannerPanel",
-                new Vector2(0.382f, 0.782f),
-                new Vector2(0.688f, 0.882f),
+                new Vector2(0.392f, 0.785f),
+                new Vector2(0.648f, 0.878f),
                 new Color(0.68f, 0.12f, 0.08f, 0.96f),
                 new Color(1f, 0.75f, 0.25f, 0.95f));
             hud.AlertBannerPanel = alertPanel;
-            hud.AlertBannerText = CreateUiText(alertPanel.transform, "AlertBannerText", font, 19f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.94f), Color.white, true);
+            hud.AlertBannerText = CreateUiText(alertPanel.transform, "AlertBannerText", font, 18f, TextAlignmentOptions.Center, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.94f), Color.white, true);
 
             Color bidonHeaderCol = new Color(0.30f, 0.76f, 0.98f, 0.44f);
             Color bidonPanelCol = new Color(0.26f, 0.72f, 0.96f, 0.28f);
@@ -1176,17 +1228,17 @@ namespace LeBaoSimulator.Editor
                 "FaultDropdownToggleButton",
                 "▲  SIMULACION FALLAS (Alt / 1-4)",
                 font,
-                16f,
-                new Vector2(0.015f, 0.015f),
-                new Vector2(0.245f, 0.068f),
+                15f,
+                new Vector2(0.012f, 0.014f),
+                new Vector2(0.242f, 0.068f),
                 bidonHeaderCol);
             hud.FaultDropdownToggleText = hud.FaultDropdownToggleButton.GetComponentInChildren<TMP_Text>();
 
             GameObject faultPanel = CreateBorderedPanel(
                 canvasObj.transform,
                 "FaultSimulationPanel",
-                new Vector2(0.015f, 0.072f),
-                new Vector2(0.245f, 0.360f),
+                new Vector2(0.012f, 0.074f),
+                new Vector2(0.242f, 0.365f),
                 bidonPanelCol,
                 bidonBorderCol);
             hud.FaultDropdownContent = faultPanel;
@@ -1701,6 +1753,16 @@ namespace LeBaoSimulator.Editor
             }
 
             return created;
+        }
+
+        private static void EnsureFbxMeshReadable(string assetPath)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(assetPath) as ModelImporter;
+            if (importer != null && !importer.isReadable)
+            {
+                importer.isReadable = true;
+                importer.SaveAndReimport();
+            }
         }
 
         private static Transform FindRecursive(Transform root, string exactName)
