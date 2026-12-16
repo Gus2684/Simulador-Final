@@ -389,6 +389,14 @@ namespace LeBaoSimulator
                     {
                         OnFaultShortcutPressed?.Invoke(4);
                     }
+                    else if (kb.digit5Key.wasPressedThisFrame)
+                    {
+                        OnFaultShortcutPressed?.Invoke(5);
+                    }
+                    else if (kb.digit6Key.wasPressedThisFrame)
+                    {
+                        OnFaultShortcutPressed?.Invoke(6);
+                    }
                 }
             }
 

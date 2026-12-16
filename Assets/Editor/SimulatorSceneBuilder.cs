@@ -1226,7 +1226,7 @@ namespace LeBaoSimulator.Editor
             hud.FaultDropdownToggleButton = CreateUiButton(
                 canvasObj.transform,
                 "FaultDropdownToggleButton",
-                "▲  SIMULACION FALLAS (Alt / 1-4)",
+                "▲  SIMULACION FALLAS (Alt / 1-6)",
                 font,
                 15f,
                 new Vector2(0.012f, 0.014f),
@@ -1238,16 +1238,18 @@ namespace LeBaoSimulator.Editor
                 canvasObj.transform,
                 "FaultSimulationPanel",
                 new Vector2(0.012f, 0.074f),
-                new Vector2(0.242f, 0.365f),
+                new Vector2(0.242f, 0.455f),
                 bidonPanelCol,
                 bidonBorderCol);
             hud.FaultDropdownContent = faultPanel;
 
-            hud.FaultLowPressureButton = CreateUiButton(faultPanel.transform, "BtnFaultLowPressure", "[1] Bajar Presión Alta (<2 MPa)", font, 16f, new Vector2(0.04f, 0.805f), new Vector2(0.96f, 0.970f), bidonBtnCol);
-            hud.FaultPidMismatchButton = CreateUiButton(faultPanel.transform, "BtnFaultPidSpread", "[2] Descalibrar PID (Espesor)", font, 16f, new Vector2(0.04f, 0.615f), new Vector2(0.96f, 0.780f), bidonBtnCol);
-            hud.FaultOverheatButton = CreateUiButton(faultPanel.transform, "BtnFaultOverheat", "Sobrecalentar PID (>135 C)", font, 16f, new Vector2(0.04f, 0.425f), new Vector2(0.96f, 0.590f), bidonBtnCol);
-            hud.FaultJamButton = CreateUiButton(faultPanel.transform, "BtnFaultJam", "[3] Simular Atasco en Horno", font, 16f, new Vector2(0.04f, 0.235f), new Vector2(0.96f, 0.400f), bidonBtnCol);
-            hud.FaultRestoreButton = CreateUiButton(faultPanel.transform, "BtnFaultRestore", "[4] Restaurar Condiciones OK", font, 16f, new Vector2(0.04f, 0.045f), new Vector2(0.96f, 0.210f), bidonBtnCol);
+            hud.FaultLowPressureButton = CreateUiButton(faultPanel.transform, "BtnFaultLowPressure", "[1] Bajar Presión Alta (<2 MPa)", font, 15f, new Vector2(0.04f, 0.865f), new Vector2(0.96f, 0.980f), bidonBtnCol);
+            hud.FaultPidMismatchButton = CreateUiButton(faultPanel.transform, "BtnFaultPidSpread", "[2] Descalibrar PID (Espesor)", font, 15f, new Vector2(0.04f, 0.728f), new Vector2(0.96f, 0.843f), bidonBtnCol);
+            hud.FaultOverheatButton = CreateUiButton(faultPanel.transform, "BtnFaultOverheat", "Sobrecalentar PID (>135 C)", font, 15f, new Vector2(0.04f, 0.591f), new Vector2(0.96f, 0.706f), bidonBtnCol);
+            hud.FaultNeckOverheatButton = CreateUiButton(faultPanel.transform, "BtnFaultNeckOverheat", "[5] Deformar Pico (PID A-D)", font, 15f, new Vector2(0.04f, 0.454f), new Vector2(0.96f, 0.569f), bidonBtnCol);
+            hud.FaultBaseScorchButton = CreateUiButton(faultPanel.transform, "BtnFaultBaseScorch", "[6] Quemar Base (PID I-L)", font, 15f, new Vector2(0.04f, 0.317f), new Vector2(0.96f, 0.432f), bidonBtnCol);
+            hud.FaultJamButton = CreateUiButton(faultPanel.transform, "BtnFaultJam", "[3] Simular Atasco en Horno", font, 15f, new Vector2(0.04f, 0.180f), new Vector2(0.96f, 0.295f), bidonBtnCol);
+            hud.FaultRestoreButton = CreateUiButton(faultPanel.transform, "BtnFaultRestore", "[4] Restaurar Condiciones OK", font, 15f, new Vector2(0.04f, 0.043f), new Vector2(0.96f, 0.158f), bidonBtnCol);
             faultPanel.SetActive(false);
 
             GameObject offscreenObj = new GameObject("OffscreenTutorialArrow");

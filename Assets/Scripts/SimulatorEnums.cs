@@ -37,7 +37,9 @@ namespace LeBaoSimulator
         OvenHeatersOff,
         OvenConveyorOff,
         MissingGloves,
-        TransferDelay
+        TransferDelay,
+        NeckOverheat,
+        BaseScorch
     }
 
     public enum BottleDefectType
@@ -48,7 +50,9 @@ namespace LeBaoSimulator
         UnevenThickness,
         TransferCoolingDeformation,
         InsufficientPressure,
-        BurnedJam
+        BurnedJam,
+        NeckSpoutDeformation,
+        ScorchedBase
     }
 
     public enum BlowCycleStage

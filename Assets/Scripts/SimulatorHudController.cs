@@ -58,6 +58,8 @@ namespace LeBaoSimulator
         public Button FaultLowPressureButton;
         public Button FaultPidMismatchButton;
         public Button FaultOverheatButton;
+        public Button FaultNeckOverheatButton;
+        public Button FaultBaseScorchButton;
         public Button FaultJamButton;
         public Button FaultRestoreButton;
 
@@ -65,6 +67,8 @@ namespace LeBaoSimulator
         public event Action OnFaultLowPressureClicked;
         public event Action OnFaultPidMismatchClicked;
         public event Action OnFaultOverheatClicked;
+        public event Action OnFaultNeckOverheatClicked;
+        public event Action OnFaultBaseScorchClicked;
         public event Action OnFaultJamClicked;
         public event Action OnFaultRestoreClicked;
         public event Action OnSkipTutorialClicked;
@@ -140,6 +144,18 @@ namespace LeBaoSimulator
                 FaultOverheatButton.onClick.AddListener(() => OnFaultOverheatClicked?.Invoke());
             }
 
+            if (FaultNeckOverheatButton != null)
+            {
+                FaultNeckOverheatButton.onClick.RemoveAllListeners();
+                FaultNeckOverheatButton.onClick.AddListener(() => OnFaultNeckOverheatClicked?.Invoke());
+            }
+
+            if (FaultBaseScorchButton != null)
+            {
+                FaultBaseScorchButton.onClick.RemoveAllListeners();
+                FaultBaseScorchButton.onClick.AddListener(() => OnFaultBaseScorchClicked?.Invoke());
+            }
+
             if (FaultJamButton != null)
             {
                 FaultJamButton.onClick.RemoveAllListeners();
@@ -188,8 +204,8 @@ namespace LeBaoSimulator
             if (FaultDropdownToggleText != null)
             {
                 FaultDropdownToggleText.text = open
-                    ? "▼  SIMULACION FALLAS (Alt / 1-4)"
-                    : "▲  SIMULACION FALLAS (Alt / 1-4)";
+                    ? "▼  SIMULACION FALLAS (Alt / 1-6)"
+                    : "▲  SIMULACION FALLAS (Alt / 1-6)";
             }
         }
 
@@ -531,7 +547,7 @@ namespace LeBaoSimulator
 
             if (FaultDropdownContent != null)
             {
-                ApplyRectAnchors(FaultDropdownContent.transform, new Vector2(0.012f, 0.074f), new Vector2(0.242f, 0.365f));
+                ApplyRectAnchors(FaultDropdownContent.transform, new Vector2(0.012f, 0.074f), new Vector2(0.242f, 0.455f));
             }
 
             if (ControlsFooterText != null && ControlsFooterText.transform.parent != null && ControlsFooterText.transform.parent != transform)
@@ -659,39 +675,63 @@ namespace LeBaoSimulator
                     }
 
                     FaultDropdownContent = oldPanelTf.gameObject;
-
-                    Button[] orderedButtons =
-                    {
-                        FaultLowPressureButton,
-                        FaultPidMismatchButton,
-                        FaultOverheatButton,
-                        FaultJamButton,
-                        FaultRestoreButton
-                    };
-
-                    for (int i = 0; i < orderedButtons.Length; i++)
-                    {
-                        if (orderedButtons[i] == null)
-                        {
-                            continue;
-                        }
-
-                        RectTransform bRt = orderedButtons[i].GetComponent<RectTransform>();
-                        if (bRt != null)
-                        {
-                            float yMax = 0.97f - i * 0.19f;
-                            float yMin = yMax - 0.165f;
-                            bRt.anchorMin = new Vector2(0.04f, yMin);
-                            bRt.anchorMax = new Vector2(0.96f, yMax);
-                            bRt.offsetMin = Vector2.zero;
-                            bRt.offsetMax = Vector2.zero;
-                        }
-                    }
                 }
             }
 
             if (FaultDropdownContent != null)
             {
+                if (FaultNeckOverheatButton == null)
+                {
+                    FaultNeckOverheatButton = CreateRuntimeButton(
+                        FaultDropdownContent.transform,
+                        "BtnFaultNeckOverheat",
+                        "[5] Deformar Pico (PID A-D)",
+                        font,
+                        15f,
+                        Vector2.zero,
+                        Vector2.one,
+                        BidonButtonBg,
+                        out _);
+                }
+
+                if (FaultBaseScorchButton == null)
+                {
+                    FaultBaseScorchButton = CreateRuntimeButton(
+                        FaultDropdownContent.transform,
+                        "BtnFaultBaseScorch",
+                        "[6] Quemar Base (PID I-L)",
+                        font,
+                        15f,
+                        Vector2.zero,
+                        Vector2.one,
+                        BidonButtonBg,
+                        out _);
+                }
+
+                Button[] orderedButtons =
+                {
+                    FaultLowPressureButton,
+                    FaultPidMismatchButton,
+                    FaultOverheatButton,
+                    FaultNeckOverheatButton,
+                    FaultBaseScorchButton,
+                    FaultJamButton,
+                    FaultRestoreButton
+                };
+
+                float slotStep = 0.96f / orderedButtons.Length;
+                for (int i = 0; i < orderedButtons.Length; i++)
+                {
+                    if (orderedButtons[i] == null)
+                    {
+                        continue;
+                    }
+
+                    float yMax = 0.98f - i * slotStep;
+                    float yMin = yMax - slotStep * 0.84f;
+                    ApplyRectAnchors(orderedButtons[i].transform, new Vector2(0.04f, yMin), new Vector2(0.96f, yMax));
+                }
+
                 Image panelImg = FaultDropdownContent.GetComponent<Image>();
                 if (panelImg != null)
                 {
@@ -709,6 +749,8 @@ namespace LeBaoSimulator
             StyleAsBidonButton(FaultLowPressureButton, BidonButtonBg);
             StyleAsBidonButton(FaultPidMismatchButton, BidonButtonBg);
             StyleAsBidonButton(FaultOverheatButton, BidonButtonBg);
+            StyleAsBidonButton(FaultNeckOverheatButton, BidonButtonBg);
+            StyleAsBidonButton(FaultBaseScorchButton, BidonButtonBg);
             StyleAsBidonButton(FaultJamButton, BidonButtonBg);
             StyleAsBidonButton(FaultRestoreButton, BidonButtonBg);
         }

@@ -235,6 +235,28 @@ namespace LeBaoSimulator
                     }
 
                     break;
+
+                case 9:
+                    if (ovenSystem != null)
+                    {
+                        ovenSystem.InjectNeckOverheatFault();
+                        EmitIncident(
+                            "FALLA TERMICA: DEFORMACION DE PICO (A-D)",
+                            "INCIDENTE JORNADA: Lámparas superiores A-D superaron 124 C; riesgo de ablandar y deformar el pico. Baje zonas A-D a 102-108 C.");
+                    }
+
+                    break;
+
+                case 10:
+                    if (ovenSystem != null)
+                    {
+                        ovenSystem.InjectBaseScorchFault();
+                        EmitIncident(
+                            "FALLA TERMICA: BASE QUEMADA (I-L)",
+                            "INCIDENTE JORNADA: Lámparas inferiores I-L superaron 126 C; riesgo de base quemada/cristalizada. Baje zonas I-L a 102-108 C.");
+                    }
+
+                    break;
             }
         }
 
@@ -247,7 +269,7 @@ namespace LeBaoSimulator
         private void RefillEventBag()
         {
             eventBag.Clear();
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 11; i++)
             {
                 eventBag.Add(i);
             }

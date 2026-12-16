@@ -172,7 +172,17 @@ namespace LeBaoSimulator
                     ? ovenPidPanelTarget
                     : (ovenSystem.GeneralTempScreen != null ? ovenSystem.GeneralTempScreen.transform : null);
 
-                if (ovenSystem.HasOverheatFault())
+                if (ovenSystem.HasNeckOverheatFault())
+                {
+                    activeFaultDescriptions.Add($"PICO/CUELLO CALIENTE (A-D: {ovenSystem.GetRowAveragePv(0, 4):0} C)");
+                    MarkFaultZone("PID_THERMAL", pidTarget, "! FALLA: PICO CALIENTE\nBajar PID A-D (<110 C)", new Vector3(0.72f, 0.56f, 0.22f), 0.42f);
+                }
+                else if (ovenSystem.HasBaseScorchFault())
+                {
+                    activeFaultDescriptions.Add($"BASE QUEMADA (I-L: {ovenSystem.GetRowAveragePv(8, 12):0} C)");
+                    MarkFaultZone("PID_THERMAL", pidTarget, "! FALLA: BASE QUEMADA\nBajar PID I-L (<110 C)", new Vector3(0.72f, 0.56f, 0.22f), 0.42f);
+                }
+                else if (ovenSystem.HasOverheatFault())
                 {
                     activeFaultDescriptions.Add($"SOBRECALENTAMIENTO PID ({ovenSystem.GetAveragePv():0} C)");
                     MarkFaultZone("PID_THERMAL", pidTarget, "! FALLA: SOBRECALENTAMIENTO\nBajar PID (<115 C)", new Vector3(0.72f, 0.56f, 0.22f), 0.42f);

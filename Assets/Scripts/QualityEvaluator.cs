@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -40,6 +41,31 @@ namespace LeBaoSimulator
                 result.RootCause = "La preforma sufrió sobreexposición térmica por carga torcida o atasco en el túnel infrarrojo.";
                 result.CorrectiveAction = "Verifique la alineación vertical al cargar preformas en los husillos y retire piezas atascadas.";
                 result.QualityPoints = 0;
+                return result;
+            }
+
+            bool localizedNeckOverheat = preform.NeckTemp > 118f && preform.BodyTemp <= 122f && preform.BaseTemp <= 122f;
+            bool localizedBaseOverheat = preform.BaseTemp > 118f && preform.NeckTemp <= 122f && preform.BodyTemp <= 122f;
+
+            if (localizedBaseOverheat && (!localizedNeckOverheat || preform.BaseTemp >= preform.NeckTemp))
+            {
+                result.DefectType = BottleDefectType.ScorchedBase;
+                result.IsApproved = false;
+                result.Title = "DESCARTE: Base Quemada / Cristalizada";
+                result.RootCause = $"Sobrecalentamiento localizado en la base ({preform.BaseTemp:0.0} C > 118 C en zonas PID I-L). El punto de inyección grueso del fondo sufrió degradación térmica y cristalización esferulítica, quedando amarronado/quemado y frágil.";
+                result.CorrectiveAction = "Reduzca las zonas PID inferiores (I-L) a 102-108 C, verifique el pre-soplado (0.8-1.0 MPa) para evitar contacto prolongado con la varilla y controle agua fría (8-12 C) y venteos de la base del molde.";
+                result.QualityPoints = 20;
+                return result;
+            }
+
+            if (localizedNeckOverheat)
+            {
+                result.DefectType = BottleDefectType.NeckSpoutDeformation;
+                result.IsApproved = false;
+                result.Title = "DESCARTE: Deformación en Zona del Pico / Cuello";
+                result.RootCause = $"Calor excesivo en las zonas PID superiores A-D ({preform.NeckTemp:0.0} C > 118 C). La radiación migró por encima del anillo de soporte ablandando el cuello sobre su Tg (70-80 C), ovalizando y torciendo la zona del pico al sellar y soplar.";
+                result.CorrectiveAction = "Baje las zonas PID superiores (A-D) a 102-108 C, verifique la alineación de las pantallas térmicas de cuello, el caudal de agua fría (8-12 C) en los rieles portacuello y la extracción de aire caliente del horno.";
+                result.QualityPoints = 22;
                 return result;
             }
 
@@ -157,6 +183,30 @@ namespace LeBaoSimulator
                     ConfigureBottleMaterials(renderers, new Color(0.26f, 0.65f, 0.92f, 0.62f), 0.65f, true);
                     DeformMeshes(meshFilters, BottleDefectType.InsufficientPressure);
                     bottleObject.transform.localScale = Vector3.Scale(bottleObject.transform.localScale, new Vector3(0.68f, 0.84f, 0.68f));
+                    break;
+
+                case BottleDefectType.NeckSpoutDeformation:
+                    ApplyLocalizedZoneDefect(
+                        meshFilters,
+                        BottleDefectType.NeckSpoutDeformation,
+                        new Color(0.14f, 0.62f, 0.96f, 0.44f),
+                        0.92f,
+                        true,
+                        new Color(0.64f, 0.80f, 0.94f, 0.86f),
+                        0.32f,
+                        false);
+                    break;
+
+                case BottleDefectType.ScorchedBase:
+                    ApplyLocalizedZoneDefect(
+                        meshFilters,
+                        BottleDefectType.ScorchedBase,
+                        new Color(0.14f, 0.62f, 0.96f, 0.44f),
+                        0.92f,
+                        true,
+                        new Color(0.36f, 0.19f, 0.08f, 0.98f),
+                        0.16f,
+                        false);
                     break;
             }
         }
@@ -357,6 +407,254 @@ namespace LeBaoSimulator
             }
         }
 
+        private void ApplyLocalizedZoneDefect(
+            MeshFilter[] meshFilters,
+            BottleDefectType defectType,
+            Color normalBodyColor,
+            float normalSmoothness,
+            bool normalTransparent,
+            Color defectZoneColor,
+            float defectSmoothness,
+            bool defectTransparent)
+        {
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material bodyMat = CreateConfiguredBottleMaterial(urpLit, normalBodyColor, normalSmoothness, normalTransparent);
+            Material zoneMat = CreateConfiguredBottleMaterial(urpLit, defectZoneColor, defectSmoothness, defectTransparent);
+
+            for (int f = 0; f < meshFilters.Length; f++)
+            {
+                MeshFilter mf = meshFilters[f];
+                if (mf == null || mf.sharedMesh == null)
+                {
+                    continue;
+                }
+
+                Renderer rend = mf.GetComponent<Renderer>();
+                if (!mf.sharedMesh.isReadable)
+                {
+                    if (rend != null)
+                    {
+                        rend.material = zoneMat;
+                    }
+
+                    ApplyTransformFallbackDeformation(mf.transform, defectType);
+                    continue;
+                }
+
+                Mesh meshCopy = Instantiate(mf.sharedMesh);
+                Vector3[] vertices = meshCopy.vertices;
+                float minWorldY = float.MaxValue;
+                float maxWorldY = float.MinValue;
+                float[] worldYs = new float[vertices.Length];
+
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    float wy = mf.transform.TransformPoint(vertices[i]).y;
+                    worldYs[i] = wy;
+                    if (wy < minWorldY)
+                    {
+                        minWorldY = wy;
+                    }
+
+                    if (wy > maxWorldY)
+                    {
+                        maxWorldY = wy;
+                    }
+                }
+
+                float spanY = Mathf.Max(0.001f, maxWorldY - minWorldY);
+                Bounds bounds = meshCopy.bounds;
+                bool yIsVertical = bounds.size.y >= bounds.size.z;
+                float[] hNorms = new float[vertices.Length];
+
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    float hNorm = Mathf.Clamp01((worldYs[i] - minWorldY) / spanY);
+                    hNorms[i] = hNorm;
+                    Vector3 v = vertices[i];
+
+                    if (defectType == BottleDefectType.NeckSpoutDeformation && hNorm > 0.68f)
+                    {
+                        float k = Mathf.Clamp01((hNorm - 0.68f) / 0.32f);
+                        float collarWave = Mathf.Sin(k * Mathf.PI);
+                        float dx = v.x - bounds.center.x;
+                        float dz = yIsVertical ? (v.z - bounds.center.z) : (v.y - bounds.center.y);
+
+                        v.x = bounds.center.x + dx * Mathf.Lerp(1f, 1.32f, k) + k * k * 0.055f + collarWave * 0.018f;
+                        if (yIsVertical)
+                        {
+                            v.z = bounds.center.z + dz * Mathf.Lerp(1f, 0.68f, k) + Mathf.Sin(v.x * 24f) * 0.010f * k;
+                            v.y -= k * 0.018f * (dx >= 0f ? 1f : -0.4f);
+                        }
+                        else
+                        {
+                            v.y = bounds.center.y + dz * Mathf.Lerp(1f, 0.68f, k) + Mathf.Sin(v.x * 24f) * 0.010f * k;
+                            v.z -= k * 0.018f * (dx >= 0f ? 1f : -0.4f);
+                        }
+                    }
+                    else if (defectType == BottleDefectType.ScorchedBase && hNorm < 0.28f)
+                    {
+                        float k = Mathf.Clamp01((0.28f - hNorm) / 0.28f);
+                        float ripple = Mathf.Sin(v.x * 42f + hNorm * 18f) * 0.014f * k;
+                        float shrink = Mathf.Lerp(1f, 0.84f, k * k);
+                        float dx = v.x - bounds.center.x;
+                        float dz = yIsVertical ? (v.z - bounds.center.z) : (v.y - bounds.center.y);
+
+                        v.x = bounds.center.x + dx * shrink + ripple;
+                        if (yIsVertical)
+                        {
+                            v.z = bounds.center.z + dz * shrink - ripple * 0.7f;
+                            v.y += k * k * 0.022f;
+                        }
+                        else
+                        {
+                            v.y = bounds.center.y + dz * shrink - ripple * 0.7f;
+                            v.z += k * k * 0.022f;
+                        }
+                    }
+
+                    vertices[i] = v;
+                }
+
+                int[] allTris = meshCopy.triangles;
+                List<int> bodyTris = new List<int>(allTris.Length);
+                List<int> zoneTris = new List<int>(allTris.Length / 3);
+
+                for (int t = 0; t + 2 < allTris.Length; t += 3)
+                {
+                    int i0 = allTris[t];
+                    int i1 = allTris[t + 1];
+                    int i2 = allTris[t + 2];
+                    float avgH = (hNorms[i0] + hNorms[i1] + hNorms[i2]) / 3f;
+
+                    bool inDefectZone = defectType == BottleDefectType.NeckSpoutDeformation
+                        ? avgH > 0.74f
+                        : avgH < 0.25f;
+
+                    if (inDefectZone)
+                    {
+                        zoneTris.Add(i0);
+                        zoneTris.Add(i1);
+                        zoneTris.Add(i2);
+                    }
+                    else
+                    {
+                        bodyTris.Add(i0);
+                        bodyTris.Add(i1);
+                        bodyTris.Add(i2);
+                    }
+                }
+
+                meshCopy.vertices = vertices;
+                if (bodyTris.Count > 0 && zoneTris.Count > 0 && rend != null)
+                {
+                    meshCopy.subMeshCount = 2;
+                    meshCopy.SetTriangles(bodyTris, 0);
+                    meshCopy.SetTriangles(zoneTris, 1);
+                    rend.materials = new[] { bodyMat, zoneMat };
+                }
+                else if (rend != null)
+                {
+                    rend.material = zoneTris.Count > 0 ? zoneMat : bodyMat;
+                }
+
+                meshCopy.RecalculateNormals();
+                meshCopy.RecalculateBounds();
+                mf.mesh = meshCopy;
+            }
+        }
+
+        private Material CreateConfiguredBottleMaterial(Shader shader, Color color, float smoothness, bool transparent)
+        {
+            Material mat = new Material(shader);
+            ApplyBottleMaterialProps(mat, color, smoothness, transparent);
+            return mat;
+        }
+
+        private static void ApplyBottleMaterialProps(Material mat, Color color, float smoothness, bool transparent)
+        {
+            if (mat == null)
+            {
+                return;
+            }
+
+            if (mat.HasProperty(BaseColorId))
+            {
+                mat.SetColor(BaseColorId, color);
+            }
+
+            if (mat.HasProperty(ColorId))
+            {
+                mat.SetColor(ColorId, color);
+            }
+
+            if (mat.HasProperty(SmoothnessId))
+            {
+                mat.SetFloat(SmoothnessId, smoothness);
+            }
+
+            if (mat.HasProperty(MetallicId))
+            {
+                mat.SetFloat(MetallicId, 0.04f);
+            }
+
+            if (transparent)
+            {
+                if (mat.HasProperty(SurfaceId))
+                {
+                    mat.SetFloat(SurfaceId, 1f);
+                }
+
+                if (mat.HasProperty(BlendId))
+                {
+                    mat.SetFloat(BlendId, 0f);
+                }
+
+                if (mat.HasProperty(SrcBlendId))
+                {
+                    mat.SetFloat(SrcBlendId, (float)BlendMode.SrcAlpha);
+                }
+
+                if (mat.HasProperty(DstBlendId))
+                {
+                    mat.SetFloat(DstBlendId, (float)BlendMode.OneMinusSrcAlpha);
+                }
+
+                if (mat.HasProperty(ZWriteId))
+                {
+                    mat.SetFloat(ZWriteId, 0f);
+                }
+
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+            }
+            else
+            {
+                if (mat.HasProperty(SurfaceId))
+                {
+                    mat.SetFloat(SurfaceId, 0f);
+                }
+
+                if (mat.HasProperty(SrcBlendId))
+                {
+                    mat.SetFloat(SrcBlendId, (float)BlendMode.One);
+                }
+
+                if (mat.HasProperty(DstBlendId))
+                {
+                    mat.SetFloat(DstBlendId, (float)BlendMode.Zero);
+                }
+
+                if (mat.HasProperty(ZWriteId))
+                {
+                    mat.SetFloat(ZWriteId, 1f);
+                }
+
+                mat.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)RenderQueue.Geometry;
+            }
+        }
+
         private static void ApplyTransformFallbackDeformation(Transform target, BottleDefectType defectType)
         {
             if (target == null)
@@ -380,6 +678,14 @@ namespace LeBaoSimulator
             else if (defectType == BottleDefectType.InsufficientPressure)
             {
                 target.localScale = Vector3.Scale(target.localScale, new Vector3(0.76f, 0.88f, 0.76f));
+            }
+            else if (defectType == BottleDefectType.NeckSpoutDeformation)
+            {
+                target.localRotation *= Quaternion.Euler(4f, 0f, 7f);
+            }
+            else if (defectType == BottleDefectType.ScorchedBase)
+            {
+                target.localScale = Vector3.Scale(target.localScale, new Vector3(0.95f, 0.92f, 0.95f));
             }
         }
 

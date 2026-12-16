@@ -933,6 +933,76 @@ namespace LeBaoSimulator
             OnOvenAlert?.Invoke("FALLA TERMICA: Temperatura baja en PID (<85 C) - Riesgo de blanqueamiento (Pearlescence).");
         }
 
+        public void InjectNeckOverheatFault()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 126f;
+                    PidZones[i].ProcessValue = 125f;
+                }
+            }
+
+            for (int i = 4; i < 8; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 108f;
+                    PidZones[i].ProcessValue = 108f;
+                }
+            }
+
+            for (int i = 8; i < 12; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 106f;
+                    PidZones[i].ProcessValue = 106f;
+                }
+            }
+
+            HeatersEnabled = true;
+            UpdatePilotLights();
+            UpdateAllDisplays();
+            OnOvenAlert?.Invoke("FALLA REAL (PICO/CUELLO): Exceso de calor en zonas PID A-D (>124 C) - Riesgo de deformación en zona del pico.");
+        }
+
+        public void InjectBaseScorchFault()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 106f;
+                    PidZones[i].ProcessValue = 106f;
+                }
+            }
+
+            for (int i = 4; i < 8; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 108f;
+                    PidZones[i].ProcessValue = 108f;
+                }
+            }
+
+            for (int i = 8; i < 12; i++)
+            {
+                if (PidZones[i] != null)
+                {
+                    PidZones[i].SetValue = 129f;
+                    PidZones[i].ProcessValue = 128f;
+                }
+            }
+
+            HeatersEnabled = true;
+            UpdatePilotLights();
+            UpdateAllDisplays();
+            OnOvenAlert?.Invoke("FALLA REAL (BASE QUEMADA): Exceso de calor en zonas PID I-L (>126 C) - Riesgo de base quemada/cristalizada.");
+        }
+
         public void ForceSetConveyor(bool enabled)
         {
             ConveyorEnabled = enabled;
@@ -963,6 +1033,34 @@ namespace LeBaoSimulator
             }
 
             return count > 0 ? sum / count : 108f;
+        }
+
+        public bool HasNeckOverheatFault()
+        {
+            if (!HeatersEnabled)
+            {
+                return false;
+            }
+
+            float neckSv = GetRowAverageSv(0, 4);
+            float neckPv = GetRowAveragePv(0, 4);
+            float bodySv = GetRowAverageSv(4, 8);
+            float baseSv = GetRowAverageSv(8, 12);
+            return (neckSv > 118f || neckPv > 118f) && bodySv <= 122f && baseSv <= 122f;
+        }
+
+        public bool HasBaseScorchFault()
+        {
+            if (!HeatersEnabled)
+            {
+                return false;
+            }
+
+            float baseSv = GetRowAverageSv(8, 12);
+            float basePv = GetRowAveragePv(8, 12);
+            float neckSv = GetRowAverageSv(0, 4);
+            float bodySv = GetRowAverageSv(4, 8);
+            return (baseSv > 118f || basePv > 118f) && neckSv <= 122f && bodySv <= 122f;
         }
 
         public bool HasOverheatFault()
@@ -1003,7 +1101,7 @@ namespace LeBaoSimulator
 
         public bool ArePidSetpointsOptimal()
         {
-            return !HasOverheatFault() && !HasUnderheatFault() && !HasPidSpreadFault();
+            return !HasOverheatFault() && !HasUnderheatFault() && !HasPidSpreadFault() && !HasNeckOverheatFault() && !HasBaseScorchFault();
         }
 
         public Transform GetJammedSpindleTransform()

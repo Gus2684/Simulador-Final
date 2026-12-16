@@ -504,6 +504,8 @@ namespace LeBaoSimulator
                 HudController.OnFaultLowPressureClicked += InjectLowPressureFault;
                 HudController.OnFaultPidMismatchClicked += InjectPidSpreadFault;
                 HudController.OnFaultOverheatClicked += InjectPidOverheatFault;
+                HudController.OnFaultNeckOverheatClicked += InjectNeckOverheatFault;
+                HudController.OnFaultBaseScorchClicked += InjectBaseScorchFault;
                 HudController.OnFaultJamClicked += InjectJamFault;
                 HudController.OnFaultRestoreClicked += RestoreAllOptimal;
                 HudController.OnSkipTutorialClicked += HandleSkipTutorialClicked;
@@ -562,6 +564,8 @@ namespace LeBaoSimulator
                 HudController.OnFaultLowPressureClicked -= InjectLowPressureFault;
                 HudController.OnFaultPidMismatchClicked -= InjectPidSpreadFault;
                 HudController.OnFaultOverheatClicked -= InjectPidOverheatFault;
+                HudController.OnFaultNeckOverheatClicked -= InjectNeckOverheatFault;
+                HudController.OnFaultBaseScorchClicked -= InjectBaseScorchFault;
                 HudController.OnFaultJamClicked -= InjectJamFault;
                 HudController.OnFaultRestoreClicked -= RestoreAllOptimal;
                 HudController.OnSkipTutorialClicked -= HandleSkipTutorialClicked;
@@ -1517,6 +1521,26 @@ namespace LeBaoSimulator
             {
                 RestoreAllOptimal();
             }
+            else if (shortcutIndex == 5)
+            {
+                InjectNeckOverheatFault();
+            }
+            else if (shortcutIndex == 6)
+            {
+                InjectBaseScorchFault();
+            }
+        }
+
+        private void InjectNeckOverheatFault()
+        {
+            OvenSystem?.InjectNeckOverheatFault();
+            AudioManager?.PlayAlarm();
+        }
+
+        private void InjectBaseScorchFault()
+        {
+            OvenSystem?.InjectBaseScorchFault();
+            AudioManager?.PlayAlarm();
         }
 
         private void InjectLowPressureFault()
