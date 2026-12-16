@@ -1437,7 +1437,7 @@ namespace LeBaoSimulator
                     BlowMolder?.RestoreOptimalPneumatics();
                     OvenSystem?.PrepareReadyForNormalShift();
                     FaultHighlighter?.ClearIncidentFlags();
-                    OvenSystem?.TriggerJamOnSpindle(1);
+                    OvenSystem?.TriggerJamOnFrontmostSpindle();
                     TutorialManager.MarkStepFaultInjected();
                     HudController?.ShowAlert("TUTORIAL FALLA 5: Atasco en Horno (zona en ROJO). Retire la preforma quemada y descártela.", 5.0f);
                     break;
@@ -1538,7 +1538,7 @@ namespace LeBaoSimulator
 
         private void InjectJamFault()
         {
-            OvenSystem?.TriggerJamOnSpindle(1);
+            OvenSystem?.TriggerJamOnFrontmostSpindle();
         }
 
         private void RestoreAllOptimal()

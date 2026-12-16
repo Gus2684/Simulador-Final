@@ -181,11 +181,10 @@ namespace LeBaoSimulator
                 case 4:
                     if (ovenSystem != null)
                     {
-                        int spindleIdx = UnityEngine.Random.Range(0, ovenSystem.Spindles != null && ovenSystem.Spindles.Length > 0 ? ovenSystem.Spindles.Length : 1);
-                        ovenSystem.TriggerJamOnSpindle(spindleIdx);
+                        int spindleIdx = ovenSystem.TriggerJamOnFrontmostSpindle();
                         EmitIncident(
                             "ERROR HUMANO: PREFORMA TORCIDA",
-                            $"ERROR HUMANO: Auxiliar cargó mal una preforma en el Husillo #{spindleIdx + 1} causando atasco. Retire la pieza en rojo y descártela.");
+                            $"ERROR HUMANO: Auxiliar cargó mal una preforma en el Husillo #{spindleIdx + 1} (zona frontal) causando atasco. Retire la pieza en rojo y descártela.");
                     }
 
                     break;

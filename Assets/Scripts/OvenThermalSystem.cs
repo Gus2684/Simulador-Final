@@ -400,7 +400,8 @@ namespace LeBaoSimulator
                     if (data.IsCrooked && !data.IsJammed && data.AverageTemp > 75f)
                     {
                         spindle.JamTimer += dt;
-                        if (spindle.JamTimer >= 2.2f)
+                        bool inAccessibleFront = spindle.SpindleTransform == null || spindle.SpindleTransform.localPosition.y <= -0.62f;
+                        if (spindle.JamTimer >= 2.2f && inAccessibleFront)
                         {
                             TriggerJamOnSpindle(i);
                         }
@@ -779,11 +780,57 @@ namespace LeBaoSimulator
             }
         }
 
+        public int GetFrontmostSpindleIndex()
+        {
+            if (Spindles == null || Spindles.Length == 0)
+            {
+                return 0;
+            }
+
+            int bestIndex = 0;
+            float lowestY = float.MaxValue;
+            for (int i = 0; i < Spindles.Length; i++)
+            {
+                SpindleRuntime sp = Spindles[i];
+                if (sp == null || sp.SpindleTransform == null)
+                {
+                    continue;
+                }
+
+                float localY = sp.SpindleTransform.localPosition.y;
+                if (localY < lowestY)
+                {
+                    lowestY = localY;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex;
+        }
+
+        public int TriggerJamOnFrontmostSpindle()
+        {
+            int frontIdx = GetFrontmostSpindleIndex();
+            TriggerJamOnSpindle(frontIdx);
+            return frontIdx;
+        }
+
         public void TriggerJamOnSpindle(int spindleIndex)
         {
-            if (Spindles == null || spindleIndex < 0 || spindleIndex >= Spindles.Length)
+            if (Spindles == null || Spindles.Length == 0)
             {
                 return;
+            }
+
+            if (spindleIndex < 0 || spindleIndex >= Spindles.Length)
+            {
+                spindleIndex = GetFrontmostSpindleIndex();
+            }
+
+            SpindleRuntime candidate = Spindles[spindleIndex];
+            if (candidate == null || (candidate.SpindleTransform != null && candidate.SpindleTransform.localPosition.y > -0.62f))
+            {
+                spindleIndex = GetFrontmostSpindleIndex();
             }
 
             SpindleRuntime spindle = Spindles[spindleIndex];
@@ -811,13 +858,21 @@ namespace LeBaoSimulator
             {
                 spindle.PreformObject.SetActive(true);
                 spindle.PreformObject.transform.localRotation = spindle.DefaultPreformLocalRotation * Quaternion.Euler(32f, 12f, 22f);
+                BoxCollider pfCol = spindle.PreformObject.GetComponent<BoxCollider>();
+                if (pfCol != null)
+                {
+                    pfCol.size = new Vector3(
+                        Mathf.Max(pfCol.size.x, 0.16f),
+                        Mathf.Max(pfCol.size.y, 0.28f),
+                        Mathf.Max(pfCol.size.z, 0.16f));
+                }
             }
 
             UpdateSpindlePreformVisual(spindle);
             UpdatePilotLights();
             UpdateAllDisplays();
             OnPreformJammed?.Invoke(spindleIndex);
-            OnOvenAlert?.Invoke($"ATASCO Y QUEMADO en Husillo {spindleIndex + 1}: Cadena detenida. Retire la preforma quemada.");
+            OnOvenAlert?.Invoke($"ATASCO Y QUEMADO en Husillo {spindleIndex + 1} (frente del horno): Cadena detenida. Retire la preforma quemada.");
         }
 
         public void InjectPidMiscalibration(bool overheatMode)

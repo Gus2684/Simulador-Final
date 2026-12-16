@@ -114,6 +114,7 @@ namespace LeBaoSimulator
         private void Update()
         {
             float dt = Time.deltaTime;
+            SanitizeCycleStage();
             UpdateBimanualTimeout();
             UpdateLoadedPreformCooling(dt);
             UpdateGaugeNeedles(dt * 8f);
@@ -123,6 +124,42 @@ namespace LeBaoSimulator
             if (lcdRefreshTimer >= 0.12f)
             {
                 lcdRefreshTimer = 0f;
+                UpdateLcdDisplay();
+            }
+        }
+
+        private void SanitizeCycleStage()
+        {
+            if (activeCycleCoroutine != null)
+            {
+                return;
+            }
+
+            if (IsEmergencyStopPressed)
+            {
+                return;
+            }
+
+            if (currentBottleObject != null)
+            {
+                if (CurrentStage != BlowCycleStage.CycleComplete)
+                {
+                    CurrentStage = BlowCycleStage.CycleComplete;
+                    UpdateLcdDisplay();
+                }
+
+                return;
+            }
+
+            if (CurrentStage != BlowCycleStage.Idle)
+            {
+                if (moldClosedFactor > 0.01f || nozzleDescendFactor > 0.01f)
+                {
+                    SetNozzleFactor(0f);
+                    SetMoldFactor(0f);
+                }
+
+                CurrentStage = BlowCycleStage.Idle;
                 UpdateLcdDisplay();
             }
         }
@@ -235,6 +272,14 @@ namespace LeBaoSimulator
 
         public bool LoadPreformIntoMold(PreformThermalData data)
         {
+            SanitizeCycleStage();
+
+            if (IsEmergencyStopPressed)
+            {
+                OnMachineAlert?.Invoke("PARADA DE EMERGENCIA ACTIVA: Libere Boton_STOP_Emergencia antes de cargar una preforma.");
+                return false;
+            }
+
             if (CurrentStage != BlowCycleStage.Idle)
             {
                 OnMachineAlert?.Invoke("No puede cargar preforma mientras la sopladora está en ciclo o con bidón en molde.");
@@ -284,7 +329,7 @@ namespace LeBaoSimulator
         public GameObject TakeFinishedBottle(out BottleInspectionResult result)
         {
             result = LastInspectionResult;
-            if (currentBottleObject == null)
+            if (currentBottleObject == null || activeCycleCoroutine != null)
             {
                 return null;
             }
@@ -574,9 +619,23 @@ namespace LeBaoSimulator
             audioManager?.PlayMoldOpen();
             yield return AnimateMold(1f, 0f, 1.15f);
 
-            CurrentStage = BlowCycleStage.CycleComplete;
-            UpdateLcdDisplay();
             activeCycleCoroutine = null;
+            if (currentBottleObject != null)
+            {
+                Collider bottleCol = currentBottleObject.GetComponent<Collider>();
+                if (bottleCol != null)
+                {
+                    bottleCol.enabled = true;
+                }
+
+                CurrentStage = BlowCycleStage.CycleComplete;
+            }
+            else
+            {
+                CurrentStage = BlowCycleStage.Idle;
+            }
+
+            UpdateLcdDisplay();
             OnCycleFinished?.Invoke(evaluation);
         }
 
@@ -638,6 +697,7 @@ namespace LeBaoSimulator
 
             BoxCollider col = currentBottleObject.AddComponent<BoxCollider>();
             col.size = new Vector3(0.32f, 0.52f, 0.32f);
+            col.enabled = false;
             SimulatorInteractable interactable = currentBottleObject.AddComponent<SimulatorInteractable>();
             interactable.Type = InteractableType.BlownBottle;
             interactable.DisplayName = "Bidón 5 Galones Terminado";
